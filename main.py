@@ -12,6 +12,7 @@ import alerts
 import channel_recovery
 import weekly_report
 import group_rules
+import i18n
 import recovery_announcement
 import hashlib
 import io
@@ -85,6 +86,7 @@ MAIN_KEYBOARD = {
         [BUTTON_HISTORY, BUTTON_SECURITY_CENTER],
         [BUTTON_DELETE_MODE, BUTTON_OUTGOING_WARNING],
         [BUTTON_TIPS, channel_recovery.BUTTON],
+        [i18n.BUTTON_LANGUAGE],
         [BUTTON_HELP, "✖️ Menyuni yopish"],
     ],
     "resize_keyboard": True,
@@ -93,7 +95,7 @@ MAIN_KEYBOARD = {
     "selective": False,
     "input_field_placeholder": "Tugmalardan birini tanlang",
 }
-MENU_LAUNCHER = {"inline_keyboard": [[{"text": "☰ Menyuni ochish", "callback_data": "menu:open"}], [{"text": "🎬 Video qo‘llanma", "callback_data": "guide:watch"}]]}
+MENU_LAUNCHER = {"inline_keyboard": [[{"text": "☰ Menyu · Меню", "callback_data": "menu:open"}], [{"text": "🎬 Video qo‘llanma", "callback_data": "guide:watch"}]]}
 ALLOWED_UPDATES = [
     "message", "business_connection", "business_message", "chat_join_request", "my_chat_member",
     "edited_business_message", "edited_message", "callback_query", "deleted_business_messages",
@@ -135,6 +137,16 @@ APK_SCAN_SEMAPHORE = asyncio.Semaphore(1)
 
 DELETED_HISTORY = TemporaryMessageHistory()
 GROUP_RULES: group_rules.GroupRules | None = None
+LANGUAGES = i18n.Languages()
+
+
+def user_lang(user_id: Any) -> str:
+    return LANGUAGES.get(int(user_id)) if isinstance(user_id, int) else "uz"
+
+
+def menu_payload(chat_id: int) -> dict[str, Any]:
+    lang = user_lang(chat_id)
+    return {"chat_id": chat_id, "text": i18n.t("choose_section", lang), "reply_markup": i18n.main_keyboard(MAIN_KEYBOARD, lang)}
 DELETION_NOTICE_LIMITER = InteractionLimiter(capacity=6)
 
 URL_RE = re.compile(r"(?i)(?:https?://|www\.)[^\s<>\]\[(){}\"']+|\bt\.me/[^\s<>\]\[(){}\"']+")
@@ -633,33 +645,30 @@ def security_chat_label(message: dict[str, Any]) -> str:
     return name[:96] if name else f"Chat {chat.get('id', '')}"[:96]
 
 
-def alert_message(result: dict[str, Any]) -> str:
-    if result["level"] == "HAVOLA ESLATMASI":
-        intro = "Xabarda havola bor. Bot saytni ochmaydi va uning xavfsizligini tasdiqlamaydi."
-    else:
-        intro = "Yangi xabarda xavf belgisi aniqlandi."
-    lines = [f"⚠️ <b>{result['level']}</b>", intro, ""]
-    lines.append(f"👤 Yuboruvchi: {html.escape(result['sender'][:128])}")
+def alert_message(result: dict[str, Any], lang: str = "uz") -> str:
+    intro = i18n.t("alert_link_intro" if result["level"] == "HAVOLA ESLATMASI" else "alert_intro", lang)
+    lines = [f"⚠️ <b>{i18n.level(result['level'], lang)}</b>", intro, ""]
+    lines.append(f"{i18n.t('sender', lang)}: {html.escape(result['sender'][:128])}")
     if result["file_name"]:
-        lines.append(f"📎 Fayl: <code>{html.escape(result['file_name'][:256])}</code>")
+        lines.append(f"{i18n.t('file', lang)}: <code>{html.escape(result['file_name'][:256])}</code>")
     for link in result["links"][:3]:
-        lines.append(f"🔗 Domen: <code>{html.escape(link['host'][:253])}</code>")
+        lines.append(f"{i18n.t('domain', lang)}: <code>{html.escape(link['host'][:253])}</code>")
     if result["links"]:
-        lines.append("🛡 Domen bazasi: " + THREAT_INTEL.status())
-    lines.append("\n<b>Sabab:</b>")
-    lines.extend(f"• {html.escape(reason[:256])}" for reason in result["reasons"][:5])
+        lines.append(f"{i18n.t('domain_db', lang)}: " + THREAT_INTEL.status())
+    lines.append(f"\n<b>{i18n.t('reason', lang)}:</b>")
+    lines.extend(f"• {html.escape(i18n.reason(reason, lang)[:256])}" for reason in result["reasons"][:5])
     if not result["reasons"]:
-        lines.append("• Havola bor. Hozir ishlayotgan tekshiruvlarda boshqa xavf belgisi topilmadi; bu xavfsizlik kafolati emas.")
-    lines.append("\nNoma’lum APK’ni o‘rnatmang, havolada Telegram kodi yoki parolni kiritmang.")
+        lines.append("• " + i18n.t("no_reason", lang))
+    lines.append("\n" + i18n.t("advice", lang))
     # Bound visible fields before escaping; slicing HTML can break tags/entities.
     return "\n".join(lines)
 
 
-def alert_keyboard(result: dict[str, Any]) -> dict[str, Any]:
+def alert_keyboard(result: dict[str, Any], lang: str = "uz") -> dict[str, Any]:
     category = "apk" if result["file_name"].lower().endswith(".apk") else "link"
     return {"inline_keyboard": [[
-        {"text": "Nega ogohlantirdi?", "callback_data": f"why:{category}"},
-        {"text": "Xavfsizlik maslahati", "callback_data": "tips"},
+        {"text": i18n.t("why", lang), "callback_data": f"why:{category}"},
+        {"text": i18n.t("tips", lang), "callback_data": "tips"},
     ]]}
 
 
@@ -699,6 +708,11 @@ async def business_subscription_allowed(session: aiohttp.ClientSession, owner: i
 
 
 async def handle_start(session: aiohttp.ClientSession, chat_id: int) -> None:
+    if user_lang(chat_id) == "ru":
+        await api(session, "sendMessage", {"chat_id": chat_id, "text": i18n.t("welcome", "ru"), "parse_mode": "HTML",
+                                           "disable_web_page_preview": True, "reply_markup": {"remove_keyboard": True}})
+        await send_text(session, chat_id, i18n.t("open_menu_hint", "ru"))
+        return
     await api(session, "sendMessage", {
         "chat_id": chat_id,
         "text": (
@@ -1210,6 +1224,8 @@ async def handle_command(session: aiohttp.ClientSession, message: dict[str, Any]
     command = text.split(maxsplit=1)[0].split("@", 1)[0].lower() if text else ""
     if command == "/start":
         await handle_start(session, chat_id)
+    elif command in {"/lang", "/til", "/language"}:
+        await api(session, "sendMessage", {"chat_id": chat_id, "text": i18n.t("pick_language", "uz"), "reply_markup": i18n.picker()})
     elif command == "/protect":
         await send_text(session, chat_id, "🖼 Himoyali yuborish funksiyasi olib tashlandi.")
     elif command == "/id":
@@ -1292,8 +1308,12 @@ async def handle_keyboard_button(
     session: aiohttp.ClientSession, store: Store, message: dict[str, Any],
 ) -> bool:
     text = str(message.get("text") or "").strip()
+    text = i18n.RU_TO_UZ.get(text, text)
     text = {'🔐 Xavfsizlik maslahatlari': '🔐 Maslahatlar', '🔎 Xabarni tekshirish': '🔎 Xabar tekshirish', 'ℹ️ Qanday ishlaydi': 'ℹ️ Qo‘llanma', '🗑 Avto o‘chirish sozlamasi': '🗑 Avto o‘chirish', '⚠️ Yuborilgan xabar ogohlantirishi': '⚠️ Chiquvchi ogohlantirish', '🔬 APK tekshirish · 100 MB': '🔬 APK · 100 MB'}.get(text, text)
     chat_id = int(message["chat"]["id"])
+    if text == i18n.BUTTON_LANGUAGE:
+        await api(session, "sendMessage", {"chat_id": chat_id, "text": i18n.t("pick_language", "uz"), "reply_markup": i18n.picker()})
+        return True
     if text == LEGACY_PROTECTED_SEND:
         await send_text(session, chat_id, "🖼 Himoyali yuborish funksiyasi olib tashlandi.")
         return True
@@ -1352,9 +1372,9 @@ async def handle_manual_scan(session: aiohttp.ClientSession, message: dict[str, 
         await send_text(session, chat_id, "🔎 <b>Xabarni tekshirish natijasi</b>")
         await api(session, "sendMessage", {
             "chat_id": chat_id,
-            "text": "🔎 <b>Qo‘lda tekshiruv natijasi</b>\n\n" + alert_message(result),
+            "text": "🔎 <b>Qo‘lda tekshiruv natijasi</b>\n\n" + alert_message(result, user_lang(chat_id)),
             "parse_mode": "HTML",
-            "reply_markup": alert_keyboard(result),
+            "reply_markup": alert_keyboard(result, user_lang(chat_id)),
             "disable_web_page_preview": True,
         })
     else:
@@ -1751,6 +1771,15 @@ async def delete_incoming_business_message(
 
 
 async def process_update(session: aiohttp.ClientSession, store: Store, update: dict[str, Any]) -> None:
+    for field in ("message", "callback_query"):
+        sender = (update.get(field) or {}).get("from") or {}
+        if isinstance(sender.get("id"), int):
+            LANGUAGES.hint(sender["id"], sender.get("language_code"))
+    private = update.get("message")
+    if isinstance(private, dict) and (private.get("chat") or {}).get("type") == "private":
+        label = str(private.get("text") or "").strip()
+        if label in i18n.RU_TO_UZ:  # Russian menu buttons route like their Uzbek originals
+            update = {**update, "message": {**private, "text": i18n.RU_TO_UZ[label]}}
     backend = DELETED_HISTORY if isinstance(DELETED_HISTORY, PostgresMessageHistory) else None
     if await channel_recovery.handle(update, lambda method, payload: api(session, method, payload),
                                      backend._execute if backend else None):
@@ -1777,7 +1806,7 @@ async def process_update(session: aiohttp.ClientSession, store: Store, update: d
             "/warning": BUTTON_OUTGOING_WARNING, "/guide": BUTTON_HELP,
         }
         if command == "/menu":
-            await api(session, "sendMessage", {"chat_id": int(message["chat"]["id"]), "text": "Kerakli bo‘limni tanlang:", "reply_markup": MAIN_KEYBOARD})
+            await api(session, "sendMessage", menu_payload(int(message["chat"]["id"])))
         elif command in menu_commands:
             await handle_keyboard_button(session, store, dict(message, text=menu_commands[command]))
         elif text.startswith("/"):
@@ -1809,6 +1838,13 @@ async def process_update(session: aiohttp.ClientSession, store: Store, update: d
             await api(session, "answerCallbackQuery", {"callback_query_id": query["id"]})
             await send_video_guide(session, store, int(query["from"]["id"]))
             return
+        if data in {i18n.PICK_UZ, i18n.PICK_RU}:
+            owner = int(query["from"]["id"])
+            chosen = data.split(":", 1)[1]
+            LANGUAGES.set(owner, chosen)
+            await api(session, "answerCallbackQuery", {"callback_query_id": query["id"], "text": i18n.t("language_set", chosen)[:190]})
+            await api(session, "sendMessage", {**menu_payload(owner), "text": i18n.t("language_set", chosen)})
+            return
         if data in {weekly_report.OFF, weekly_report.ON}:
             owner = int(query["from"]["id"])
             enabled = data == weekly_report.ON
@@ -1827,7 +1863,7 @@ async def process_update(session: aiohttp.ClientSession, store: Store, update: d
             return
         if data == "menu:open":
             await api(session, "answerCallbackQuery", {"callback_query_id": query["id"]})
-            await api(session, "sendMessage", {"chat_id": int(query["from"]["id"]), "text": "Kerakli bo‘limni tanlang:", "reply_markup": MAIN_KEYBOARD})
+            await api(session, "sendMessage", menu_payload(int(query["from"]["id"])))
             return
         if data.startswith("apk:scan:"):
             await handle_apk_callback(session, query)
@@ -1982,9 +2018,9 @@ async def process_update(session: aiohttp.ClientSession, store: Store, update: d
 
     await api(session, "sendMessage", {
         "chat_id": owner_chat_id,
-        "text": alert_message(result),
+        "text": alert_message(result, user_lang(owner_chat_id)),
         "parse_mode": "HTML",
-        "reply_markup": alert_keyboard(result),
+        "reply_markup": alert_keyboard(result, user_lang(owner_chat_id)),
         "disable_web_page_preview": True,
     })
     store.record_security_event(
@@ -2338,7 +2374,7 @@ async def run_webhook(session: aiohttp.ClientSession, store: Store) -> None:
 
 
 async def run() -> None:
-    global DELETED_HISTORY, GROUP_RULES
+    global DELETED_HISTORY, GROUP_RULES, LANGUAGES
     history_url = os.environ.get("HISTORY_DATABASE_URL", "").strip()
     if history_url:
         try:
@@ -2358,6 +2394,11 @@ async def run() -> None:
             store.attach_durable(durable)
         except TelegramTemporaryError:
             log.error("Business connections: PostgreSQL unavailable; local copy only until restart")
+    try:
+        LANGUAGES = i18n.Languages(store.db, durable)
+    except TelegramTemporaryError:
+        LANGUAGES = i18n.Languages(store.db)
+        log.error("Languages: PostgreSQL unavailable; local copy only until restart")
     try:
         GROUP_RULES = group_rules.GroupRules(store.db, durable)
     except TelegramTemporaryError:
@@ -2384,6 +2425,7 @@ async def run() -> None:
                 {"command": "warning", "description": "Chiquvchi ogohlantirish"},
                 {"command": "guide", "description": "Video qo‘llanma"},
                 {"command": "tips", "description": "Xavfsizlik maslahatlari"},
+                {"command": "lang", "description": "Til / Язык"},
             ]})
         except TelegramAPIError as exc:
             if isinstance(exc, TelegramTemporaryError):

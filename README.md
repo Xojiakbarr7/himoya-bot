@@ -141,3 +141,7 @@ Acceptance check after deployment: use the harmless official EICAR antivirus tes
 
 - **Xatolar haqida xabar:** Render → Environment'ga `ALERT_CHAT_ID` qo‘shing (o‘z Telegram ID raqamingiz; botda `/id` buyrug‘i ko‘rsatadi). Logda ERROR chiqsa yoki 5 daqiqada 10 ta ogohlantirish yig‘ilsa, bot sizga qisqa xabar yuboradi (15 daqiqada ko‘pi bilan bir marta). Xabarda token va foydalanuvchi matnlari bo‘lmaydi.
 - **Haftalik hisobot:** PostgreSQL ulangan bo‘lsa, har dushanba 10:00 (Toshkent) dan keyin Business ulangan foydalanuvchilarga o‘tgan 7 kunlik qisqa hisobot boradi: nechta xavf topildi, nechtasi o‘chirildi. Har bir foydalanuvchi uni xabar ostidagi tugma bilan o‘chirib/yoqib qo‘yishi mumkin. Bir haftada bir martadan ortiq yuborilmaydi, restartdan keyin ham.
+
+## Til (o‘zbekcha / русский)
+
+Menyudagi **🌐 Til / Язык** tugmasi yoki `/lang` buyrug‘i bilan tilni tanlash mumkin. Tanlov saqlanmagan bo‘lsa, Telegram ilovasi rus tilida ishlayotgan foydalanuvchiga avtomatik ruscha ko‘rsatiladi. Ruscha hozircha: kirish xabari, asosiy menyu tugmalari va xavf ogohlantirishlari (daraja, sabablar, maslahat). Qolgan bo‘limlar hozircha o‘zbekcha. Matnlar `i18n.py` faylida.
