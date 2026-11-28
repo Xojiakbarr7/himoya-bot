@@ -67,5 +67,20 @@ class DurableConnectionTests(unittest.TestCase):
         self.assertEqual(self.store.connection("c"), (5, 5))
 
 
+class RemovedProtectedSendTests(unittest.IsolatedAsyncioTestCase):
+    async def test_feature_is_gone_and_old_entry_points_reply_cleanly(self):
+        self.assertFalse(hasattr(main, "handle_protected_media_share"))
+        self.assertNotIn(main.LEGACY_PROTECTED_SEND, str(main.MAIN_KEYBOARD))
+        for text in (main.LEGACY_PROTECTED_SEND, "/protect"):
+            message = {"message_id": 1, "from": {"id": 10}, "chat": {"id": 10, "type": "private"}, "text": text}
+            with patch.object(main, "api", AsyncMock()) as api:
+                if text.startswith("/"):
+                    await main.handle_command(None, message)
+                else:
+                    self.assertTrue(await main.handle_keyboard_button(None, None, message))
+            self.assertIn("olib tashlandi", api.await_args.args[2]["text"])
+            self.assertNotIn("copyMessage", [call.args[1] for call in api.await_args_list])
+
+
 if __name__ == "__main__":
     unittest.main()
