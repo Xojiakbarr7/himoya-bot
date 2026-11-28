@@ -1,4 +1,5 @@
 """Owner-verified, persistent channel administrator recovery."""
+import asyncio
 import hashlib
 import hmac
 import json
@@ -22,6 +23,38 @@ SCHEMA = [
     ("CREATE TABLE IF NOT EXISTS qalqon_recovery_backup (chat BIGINT PRIMARY KEY, owner BIGINT NOT NULL, digest TEXT UNIQUE NOT NULL, claimant BIGINT, claim_until DOUBLE PRECISION NOT NULL DEFAULT 0, invite TEXT, used BOOLEAN NOT NULL DEFAULT FALSE)", ()),
     ("CREATE TABLE IF NOT EXISTS qalqon_recovery_backup_attempt (actor BIGINT PRIMARY KEY, failures INTEGER NOT NULL DEFAULT 0, locked_until DOUBLE PRECISION NOT NULL DEFAULT 0)", ()),
 ]
+SECRET_MESSAGE_TTL = 600
+_SECRET_CLEANUP_TASKS: set = set()
+log_ = logging.getLogger(__name__)
+
+
+async def send_secret(api, chat_id, text, keyboard=None, ttl=None):
+    """Send a recovery secret and remove it from the chat after SECRET_MESSAGE_TTL seconds.
+
+    A stolen Telegram account must not be able to scroll back and read a backup key.
+    protect_content is deliberately not used: it also blocks copying the text.
+    """
+    ttl = SECRET_MESSAGE_TTL if ttl is None else ttl
+    minutes = max(1, int(ttl // 60))
+    payload = {"chat_id": chat_id,
+               "text": text + f"\n\n⏳ Xavfsizlik uchun bu xabar {minutes} daqiqadan so‘ng chatdan o‘chiriladi. Hozir nusxalab, Telegramdan tashqarida saqlang."}
+    if keyboard:
+        payload["reply_markup"] = {"inline_keyboard": keyboard}
+    sent = await api("sendMessage", payload)
+    message_id = sent.get("message_id") if isinstance(sent, dict) else None
+    if not message_id:
+        return
+
+    async def remove_later():
+        await asyncio.sleep(ttl)
+        try:
+            await api("deleteMessage", {"chat_id": chat_id, "message_id": message_id})
+        except RuntimeError:
+            log_.warning("Recovery secret message could not be deleted automatically")
+
+    task = asyncio.create_task(remove_later())
+    _SECRET_CLEANUP_TASKS.add(task)
+    task.add_done_callback(_SECRET_CLEANUP_TASKS.discard)
 
 
 async def handle_core(update, api, db):
@@ -142,7 +175,7 @@ async def handle_core(update, api, db):
                 raise ValueError("Botga tanlangan boshqaruv huquqlarini ham bering.")
             code = secrets.token_urlsafe(24)
             digest = hashlib.sha256(code.encode()).hexdigest()
-            await tell(owner, f"🔐 Shu akkaunt uchun tiklash kodi\n{code}\n\nKanal/guruh ID\n{chat}\n\nBu kod faqat shu akkaunt uchun. Boshqa akkauntdan tiklash uchun alohida zaxira kalit yarating. Kanal yoki guruh butunlay o‘chirilsa tiklash ishlamaydi.")
+            await send_secret(api, owner, f"🔐 Shu akkaunt uchun tiklash kodi\n{code}\n\nKanal/guruh ID\n{chat}\n\nBu kod faqat shu akkaunt uchun. Boshqa akkauntdan tiklash uchun alohida zaxira kalit yarating. Kanal yoki guruh butunlay o‘chirilsa tiklash ishlamaydi.")
             db([("INSERT INTO qalqon_recovery(chat,owner,title,digest,rights) VALUES(%s,%s,%s,%s,%s) ON CONFLICT(chat) DO UPDATE SET owner=excluded.owner,title=excluded.title,digest=excluded.digest,rights=excluded.rights,enabled=TRUE,failures=0,locked_until=0,invite=NULL,expires=0", (chat,owner,info["title"],digest,json.dumps(rights))), ("DELETE FROM qalqon_recovery_backup WHERE chat=%s", (chat,))])
             log(chat, owner, "registered")
             db([("DELETE FROM qalqon_recovery_dialog WHERE owner=%s", (owner,))])
@@ -266,7 +299,7 @@ async def handle_backup(update, api, db):
             key = "QALQON_" + secrets.token_urlsafe(32)
             digest = hashlib.sha256(key.encode()).hexdigest()
             db([("INSERT INTO qalqon_recovery_backup(chat,owner,digest) VALUES(%s,%s,%s) ON CONFLICT(chat) DO UPDATE SET owner=excluded.owner,digest=excluded.digest,claimant=NULL,claim_until=0,invite=NULL,used=FALSE",(chat,actor,digest))])
-            await send(actor,"🔐 Boshqa akkaunt uchun zaxira kalit:\n"+key+"\n\nQALQON_ bilan boshlangan kalitni to‘liq nusxalab, Telegramdan tashqarida xavfsiz saqlang. Bu kalitni bilgan odam boshqa akkauntdan admin bo‘lishi mumkin. Yangi kalit yaratsangiz, eskisi bekor bo‘ladi. Kanalni boshqa kishiga topshirishdan avval kalitni bekor qiling.")
+            await send_secret(api, actor,"🔐 Boshqa akkaunt uchun zaxira kalit:\n"+key+"\n\nQALQON_ bilan boshlangan kalitni to‘liq nusxalab, Telegramdan tashqarida xavfsiz saqlang. Bu kalitni bilgan odam boshqa akkauntdan admin bo‘lishi mumkin. Yangi kalit yaratsangiz, eskisi bekor bo‘ladi. Kanalni boshqa kishiga topshirishdan avval kalitni bekor qiling.")
             return True
         if receiving:
             key = (message.get("text") or "").strip()

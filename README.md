@@ -18,7 +18,7 @@ Telegram Business orqali akkaunt egasi tanlagan shaxsiy chatlardagi yangi xabarl
 - Pastki menyudagi **⚠️ Yuborilgan xabar ogohlantirishi** orqali egasi akkauntidan APK yoki aniq shubhali havola yuborilganda oluvchiga ogohlantirish yozishni yoqish/o‘chirish mumkin; standart holati o‘chiq.
 - Pastki klaviaturadagi tugmalar orqali webhook holati, maslahatlar va bot yo‘riqnomasini ko‘rsatadi.
 - **🛡 Xavfsizlik markazi** — Business ulanishi va himoya rejimlari holati, so‘nggi 7 kun hisoboti hamda chatlar bo‘yicha xavf hodisalarini ko‘rsatadi. Hisobotda xabar matni, fayl yoki to‘liq havola saqlanmaydi; faqat egaga tegishli chat yorlig‘i, hodisa turi, amal va xavf bahosi saqlanadi. Hisobot yozuvlari 30 kundan keyin o‘chiriladi.
-- **📝 O‘chirilgan xabarlar** — foydalanuvchi alohida rozilik bilan yoqsa, Business shaxsiy chatlaridagi oxirgi 1000 tagacha kiruvchi xabarning matni va oddiy media identifikatorini 72 soatgacha eslab turadi. `deleted_business_messages` hodisasi kelsa, oldindan ko‘rilgan matnni faqat akkaunt egasiga ko‘rsatadi. Rejim standart holatda o‘chiq.
+- **📝 O‘chirilgan xabarlar** — foydalanuvchi alohida rozilik bilan yoqsa, Business shaxsiy chatlaridagi oxirgi 1000 tagacha kiruvchi xabarning matni va oddiy media identifikatorini 24 soatgacha eslab turadi. `deleted_business_messages` hodisasi kelsa, oldindan ko‘rilgan matnni faqat akkaunt egasiga ko‘rsatadi. Rejim standart holatda o‘chiq.
 - Foydalanuvchi shubhali xabarni botga forward qilsa yoki havola, matn yoxud fayl yuborsa, mahalliy qoidalar va domen bazasi bilan tekshiradi. APK alohida rozilik bilan statik tahlil qilinadi; qo‘lda tekshirilgan xabarlar tarixga yozilmaydi.
 - Guruhda APK, ishga tushiriladigan fayl, istalgan havola yoki belgilangan firibgarlik iborasi topilsa, xabarni o‘chiradi va guruhga kim hamda nima yuborganini yozadi.
 - Tarix yoqilganda matn va media identifikatori saqlanadi; fayllar yuklab olinmaydi va tashqi skanerga yuborilmaydi.
@@ -29,7 +29,7 @@ Xavfsizlik markazi hisobotlari o‘chirilgan xabarlar tarixidan mustaqil: xavf a
 
 Pastdagi **📝 O‘chirilgan xabarlar → Roziman, yoqish** orqali ishga tushiriladi. Faqat botga ruxsat berilgan shaxsiy Business chatlaridan keladigan yangi kiruvchi xabarlar eslab turiladi. Sozlama yoqilmasdan oldingi yoki botga umuman kelmagan xabarlar tiklanmaydi. Telegram o‘chirish hodisasida xabar matnini hamda kim o‘chirganini yubormaydi; butun chatni o‘chirish har doim shu hodisani keltirib chiqarmasligi mumkin.
 
-Tarix muddati — qabul qilingandan boshlab 72 soat. O‘chirish hodisasi aniqlansa yana 72 soat beriladi. Har egaga 1000, butun botga 20000 yozuv chegarasi bor: to‘lsa eng eski yozuvlar oldinroq o‘chadi. Matn/caption, rasm, video, ovozli xabar, audio, hujjat, GIF, video doira va stiker qo‘llanadi. Media uchun faqat Telegram `file_id` saqlanadi; faylning o‘zi yuklab olinmaydi. Qayta ko‘rish Telegram faylni qayta yuborishga ruxsat berishiga bog‘liq. Bir martalik, himoyalangan yoki pulli media arxivlanmaydi. Kontakt, lokatsiya va so‘rovnomalar bu versiyaga kirmaydi.
+Tarix muddati — qabul qilingandan boshlab 24 soat. O‘chirish hodisasi aniqlansa yana 24 soat beriladi. Har egaga 1000, butun botga 20000 yozuv chegarasi bor: to‘lsa eng eski yozuvlar oldinroq o‘chadi. Matn/caption, rasm, video, ovozli xabar, audio, hujjat, GIF, video doira va stiker qo‘llanadi. Media uchun faqat Telegram `file_id` saqlanadi; faylning o‘zi yuklab olinmaydi. Qayta ko‘rish Telegram faylni qayta yuborishga ruxsat berishiga bog‘liq. Bir martalik, himoyalangan yoki pulli media arxivlanmaydi. Kontakt, lokatsiya va so‘rovnomalar bu versiyaga kirmaydi.
 
 `HISTORY_DATABASE_URL` berilsa, tarix va uning yoqish/o‘chirish sozlamasi TLS orqali tashqi PostgreSQL’da saqlanadi va Render restartidan keyin qoladi. URL berilmasa RAM rejimi ishlaydi: restartda tarix yo‘qoladi. Menyu bu holatni ochiq ko‘rsatadi. Muddati tugagan yozuvlar ko‘rsatilmaydi, ishlayotgan server har daqiqada tozalaydi; server/baza o‘chiq bo‘lsa fizik tozalash qayta ishlaganda davom etadi. Baza nosoz bo‘lsa Telegram update qayta urinishi uchun vaqtinchalik xato qaytariladi.
 
@@ -52,8 +52,8 @@ O‘chirish hodisasidan so‘ng bot bildirishnoma yuboradi; **Xabarlarni ko‘ri
 ### Kuchaytirilgan havola va APK tekshiruvi
 
 - Havola domenlari Phishing.Database faol domenlar ro‘yxati bilan serverda solishtiriladi. Baza 6 soatda yangilanadi, saytlar ochilmaydi va foydalanuvchi havolalari tashqi xizmatga yuborilmaydi. Moslik bazada qayd borligini bildiradi; ro‘yxatda yo‘qligi xavfsizlik kafolati emas. Manba uzilsa oldingi nusxa saqlanadi, 7 kundan eski baza ishlatilmaydi. Xavfsizlik markazida yuklangan domenlar soni va holati ko‘rinadi. Litsenziya: `THIRD_PARTY_NOTICES.md`.
-- **🔬 APK tekshirish · 100 MB** tugmasi orqali 100 MB gacha faylni telefondan/kompyuterdan tanlab yuklash mumkin. Fayl vaqtinchalik server faylida tekshiriladi va ish tugashi, uzilish yoki xatoda yopilib o‘chiriladi. Butun APK operativ xotiraga olinmaydi: SHA-256 oqim orqali, manifest esa chegaralangan hajmda o‘qiladi. Natija botdagi akkaunt egasining chatiga yuboriladi.
-- Telegram chatiga bevosita yuborilgan 20 MB gacha APK uchun **Roziman — APK’ni tekshirish** ishlaydi (RAM rejimi). Kattaroq APK yuborilganda bot 100 MB yuklash sahifasini taklif qiladi: telefoningizda faylni alohida tanlaysiz. Bu Telegram `getFile` cheklovini oshirmaydi; katta fayl brauzerdan serverga bevosita yuboriladi. Fayl ishga tushirilmaydi va VirusTotal’ga yuklanmaydi. Avtomatik Business/guruh kuzatuvida fayl yuklanmaydi.
+- 100 MB yuklash sahifasi olib tashlangan: **🔬 APK · 100 MB** tugmasi endi faqat 20 MB gacha APK’ni bevosita botga yuborishni eslatadi. (`apk_upload.py` moduli va testlari keyinchalik qayta yoqish uchun saqlangan, lekin botga ulanmagan.)
+- Telegram chatiga bevosita yuborilgan 20 MB gacha APK uchun **Roziman — APK’ni tekshirish** ishlaydi (RAM rejimi). Kattaroq APK yuborilsa, bot uni yuklab olmaydi va 20 MB chegarasini eslatadi (Telegram `getFile` cheklovi). Fayl ishga tushirilmaydi va VirusTotal’ga yuklanmaydi. Avtomatik Business/guruh kuzatuvida fayl yuklanmaydi.
 - VirusTotal mavjud fayl hisoboti uchun Render’da `VIRUSTOTAL_API_KEY` qo‘shilishi kerak (hisobingiz va foydalanishingizga mos API litsenziya/kvotasi bilan). Faqat SHA-256 yuboriladi. Kalit berilmaganda mahalliy APK tahlili ishlaydi va virus bazasi ulanmagani ochiq aytiladi. Xesh topilmasa, limit tugasa yoki servis javob bermasa fayl xavfsiz deb belgilanmaydi.
 - Rozilik tugmasi va yuklash havolasi 15 daqiqa va bir marta amal qiladi. Havola maxfiy 256 bit token bilan egasining chatiga bog‘langan. Brauzer sahifasi aniq rozilik so‘raydi; yuklashda Origin, token, kontent turi va haqiqiy oqim hajmi tekshiriladi. Bir foydalanuvchi soatiga 3 tagacha APK tekshiradi. Bir vaqtda eng ko‘pi ikki yuklash va uchta umumiy yuklash/tekshiruv qabul qilinadi. Bu statik tekshiruv; to‘liq antivirus yoki sandbox emas.
 
@@ -110,6 +110,8 @@ Avto o‘chirish uchun Telegram Business’dagi `can_delete_all_messages`, yubor
 
 ## Xavfsizlik
 
+Ishonchlilik: Telegram vaqtinchalik xatosi (429, 5xx, tarmoq yoki baza uzilishi) bo‘lsa webhook 503 qaytaradi va Telegram qayta yuboradi. Doimiy xato (bot bloklangan, xabar allaqachon o‘chgan va h.k.) logga sababi bilan yoziladi va update qabul qilinadi, shunda navbat qotib qolmaydi. Updatelar chat/Business ulanishi bo‘yicha alohida navbatda ishlanadi: bir foydalanuvchining sekin amali boshqalarni kuttirmaydi. `HISTORY_DATABASE_URL` ulangan bo‘lsa, Business ulanishlari ham PostgreSQL’da saqlanadi va Render restartidan keyin tiklanadi. Tiklash kodi va zaxira kalit xabarlari 10 daqiqadan so‘ng chatdan avtomatik o‘chiriladi (bot shu vaqt ichida restart bo‘lsa, xabarni qo‘lda o‘chiring).
+
 Webhook autentifikatsiyasi, kiruvchi ma’lumot tekshiruvi, takrorlarni bloklash, shaxsiy spam cheklovi va maxfiy log formati qo‘shilgan. To‘liq amaliy ko‘rsatma va hosting cheklovlari: [SECURITY.md](SECURITY.md).
 
 Sinov: `python -m unittest -v test_security`.
@@ -117,7 +119,7 @@ Sinov: `python -m unittest -v test_security`.
 
 ## ClamAV antivirus integration
 
-APK uploads (Telegram and 100 MB upload form) now stream to a local clamd Unix socket when CLAMAV_SOCKET is configured. Existing permission analysis and VirusTotal hash lookup remain independent. This does not scan a phone, execute malware, disinfect files, or guarantee safety. Without the engine configured, the report explicitly states that no antivirus scan ran.
+APK files sent to the bot (up to 20 MB) now stream to a local clamd Unix socket when CLAMAV_SOCKET is configured. Existing permission analysis and VirusTotal hash lookup remain independent. This does not scan a phone, execute malware, disinfect files, or guarantee safety. Without the engine configured, the report explicitly states that no antivirus scan ran.
 
 Deployment prerequisite: Linux server with at least 3 GiB RAM (prefer 4 GiB), at least 5 GiB free disk in addition to OS, current ClamAV and freshclam signatures. The existing free Render Python service has NOT been converted into a ClamAV server. Do not enable a paid service without owner authorization.
 

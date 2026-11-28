@@ -8,7 +8,7 @@ class Writer:
  async def drain(self):pass
  def close(self):pass
  async def wait_closed(self):pass
-async def test():
+async def run_checks():
  os.environ.pop('CLAMAV_SOCKET',None);assert (await ns['scan_antivirus'](io.BytesIO(b'x')))['status']=='disabled'
  os.environ['CLAMAV_SOCKET']='/run/clamav/clamd.ctl'
  with patch.object(asyncio,'open_unix_connection',AsyncMock(side_effect=OSError())):assert (await ns['scan_antivirus'](io.BytesIO(b'x')))['status']=='unavailable'
@@ -17,4 +17,7 @@ async def test():
   with patch.object(asyncio,'open_unix_connection',AsyncMock(side_effect=[(vr,Writer()),(r,w)])):
    s=io.BytesIO(b'sample');s.seek(2);assert (await ns['scan_antivirus'](s))['status']==expected;assert s.tell()==2;assert w.data==b'zINSTREAM\0'+struct.pack('!I',6)+b'sample'+b'\0'*4
  print('PASS: disabled, unavailable, clean, infected, scan limits, error, protocol bytes, file position')
-asyncio.run(test())
+def test_antivirus_stream():
+ asyncio.run(run_checks())
+if __name__=='__main__':
+ test_antivirus_stream()

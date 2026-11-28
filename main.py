@@ -495,6 +495,41 @@ class Store:
             (str(connection_id), int(owner_chat_id), int(owner_user_id), enabled),
         )
         self.db.commit()
+        durable = getattr(self, "_durable", None)
+        if durable is not None:
+            statements = []
+            if enabled:
+                statements.append((
+                    "UPDATE qalqon_connections SET enabled=0 WHERE owner_user_id=%s AND connection_id<>%s",
+                    (int(owner_user_id), str(connection_id)),
+                ))
+            statements.append((
+                "INSERT INTO qalqon_connections(connection_id,owner_chat_id,owner_user_id,enabled) VALUES(%s,%s,%s,%s) "
+                "ON CONFLICT(connection_id) DO UPDATE SET owner_chat_id=excluded.owner_chat_id, "
+                "owner_user_id=excluded.owner_user_id, enabled=excluded.enabled",
+                (str(connection_id), int(owner_chat_id), int(owner_user_id), enabled),
+            ))
+            try:
+                durable._execute(statements)
+            except TelegramTemporaryError:
+                log.warning("Business ulanishi doimiy bazaga yozilmadi; lokal nusxa ishlatiladi")
+
+    def attach_durable(self, backend: Any) -> None:
+        """Mirror Business connections to PostgreSQL so a Render restart does not forget them."""
+        rows = backend._execute([
+            ("CREATE TABLE IF NOT EXISTS qalqon_connections (connection_id TEXT PRIMARY KEY, owner_chat_id BIGINT NOT NULL, owner_user_id BIGINT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1)", ()),
+            ("SELECT connection_id, owner_chat_id, owner_user_id, enabled FROM qalqon_connections", ()),
+        ])
+        for connection_id, owner_chat_id, owner_user_id, enabled in rows:
+            self.db.execute(
+                "INSERT INTO connections(connection_id, owner_chat_id, owner_user_id, enabled) VALUES(?,?,?,?) "
+                "ON CONFLICT(connection_id) DO UPDATE SET owner_chat_id=excluded.owner_chat_id, "
+                "owner_user_id=excluded.owner_user_id, enabled=excluded.enabled",
+                (str(connection_id), int(owner_chat_id), int(owner_user_id), int(enabled)),
+            )
+        self.db.commit()
+        self._durable = backend
+        log.info("Business connections: %d restored from PostgreSQL", len(rows))
 
     def connection(self, connection_id: str) -> tuple[int, int] | None:
         row = self.db.execute(
@@ -1085,7 +1120,7 @@ async def send_history_menu(session: aiohttp.ClientSession, store: Store, owner:
         "Bir martalik va himoyalangan media saqlanmaydi. Matn va media identifikatorlari "
         "xizmat bazasida shifrlanmagan holda saqlanadi; faqat ishonchingiz bo‘lsa yoqing.\n\n"
         + ("✅ Tashqi baza ulangan: tarix server restartidan keyin ham qoladi.\n\n" if isinstance(DELETED_HISTORY, PostgresMessageHistory) else
-           "⚠️ Doimiy baza hali ulanmagan: restartda tarix yo‘qoladi, 3 kun kafolatlanmaydi.\n\n") +
+           "⚠️ Doimiy baza hali ulanmagan: restartda tarix yo‘qoladi, 24 soat kafolatlanmaydi.\n\n") +
         "Telegram o‘chirish hodisasini yuborsa, oldindan eslab qolingan matnni shu bot chatida ko‘rishingiz mumkin. "
         "Bot rejim yoqilishidan oldingi yoki botga kelmagan xabarlarni tiklamaydi. "
         "Butun chat o‘chirilganda hodisa kelishi kafolatlanmaydi; kim o‘chirganini API bildirmaydi.\n\n"
@@ -2457,13 +2492,34 @@ async def run_polling(session: aiohttp.ClientSession, store: Store) -> None:
             await asyncio.sleep(3)
 
 
+def update_lock_key(update: dict[str, Any]) -> str:
+    """Serialization key for an update: its business connection, chat or sender."""
+    for field in ALLOWED_UPDATES:
+        item = update.get(field)
+        if not isinstance(item, dict):
+            continue
+        if field == "business_connection" and item.get("id"):
+            return f"b:{item['id']}"
+        if item.get("business_connection_id"):
+            return f"b:{item['business_connection_id']}"
+        chat = item.get("chat") or (item.get("message") or {}).get("chat") or {}
+        if isinstance(chat, dict) and isinstance(chat.get("id"), int):
+            return f"c:{chat['id']}"
+        sender = item.get("from") or item.get("user") or {}
+        if isinstance(sender, dict) and isinstance(sender.get("id"), int):
+            return f"c:{sender['id']}"
+    return "global"
+
+
 def create_webhook_app(
     session: aiohttp.ClientSession, store: Store, secret: str,
 ) -> web.Application:
     if not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", secret):
         raise ValueError("WEBHOOK_SECRET kamida 32 belgili tasodifiy maxfiy kalit bo‘lishi kerak")
     secret_bytes = secret.encode("ascii")
-    processing_lock = asyncio.Lock()
+    # One lock per chat/connection: updates of the same user stay ordered,
+    # but a slow update (APK scan, VirusTotal) no longer blocks everybody else.
+    processing_locks: dict[str, list[Any]] = {}
     pending = 0
 
     def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -2503,17 +2559,33 @@ def create_webhook_app(
                 validate_update(update)
             except (ValueError, TypeError, RecursionError, UnicodeError):
                 raise web.HTTPBadRequest(text="Invalid update") from None
-            await asyncio.wait_for(processing_lock.acquire(), timeout=55)
-            acquired = True
-            await process_authenticated_update(session, store, update)
+            lock_key = update_lock_key(update)
+            entry = processing_locks.setdefault(lock_key, [asyncio.Lock(), 0])
+            entry[1] += 1
+            try:
+                await asyncio.wait_for(entry[0].acquire(), timeout=55)
+                acquired = True
+                await process_authenticated_update(session, store, update)
+            finally:
+                if acquired:
+                    entry[0].release()
+                entry[1] -= 1
+                if entry[1] == 0 and processing_locks.get(lock_key) is entry:
+                    del processing_locks[lock_key]
         except asyncio.TimeoutError:
             raise web.HTTPServiceUnavailable(headers={"Retry-After": "5"}) from None
-        except (TelegramAPIError, KeyError, TypeError, ValueError, aiohttp.ClientError) as exc:
-            log.warning("Webhook processing failed (%s)", type(exc).__name__)
+        except (TelegramTemporaryError, aiohttp.ClientError) as exc:
+            # Rate limits, Telegram 5xx, network and database outages: let Telegram retry.
+            log.warning("Webhook processing failed temporarily (%s): %s", type(exc).__name__, redact_secrets(str(exc))[:300])
             raise web.HTTPServiceUnavailable(text="Processing unavailable", headers={"Retry-After": "5"}) from None
+        except (TelegramAPIError, KeyError, TypeError, ValueError) as exc:
+            # Permanent failure (bot blocked, message already gone, malformed data).
+            # Retrying the same update would stall this chat's queue forever, so acknowledge it.
+            log.warning("Webhook update %s dropped after permanent error (%s): %s",
+                        update.get("update_id"), type(exc).__name__, redact_secrets(str(exc))[:300])
+            if isinstance(update.get("update_id"), int):
+                store.mark_update_processed(update["update_id"])
         finally:
-            if acquired:
-                processing_lock.release()
             pending -= 1
         return web.json_response({"ok": True})
 
@@ -2586,6 +2658,11 @@ async def run() -> None:
     if not re.fullmatch(r"[0-9]{6,}:[A-Za-z0-9_-]{20,}", BOT_TOKEN):
         raise SystemExit("BOT_TOKEN topilmadi yoki formati noto‘g‘ri. Render maxfiy sozlamasini tekshiring.")
     store = Store(DB_PATH)
+    if isinstance(DELETED_HISTORY, PostgresMessageHistory):
+        try:
+            store.attach_durable(DELETED_HISTORY)
+        except TelegramTemporaryError:
+            log.error("Business connections: PostgreSQL unavailable; local copy only until restart")
     timeout = aiohttp.ClientTimeout(total=40, connect=15)
     connector = aiohttp.TCPConnector(limit=10, ttl_dns_cache=300)
     async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:

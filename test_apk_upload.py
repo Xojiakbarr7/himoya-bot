@@ -126,14 +126,14 @@ class UploadHttpTests(unittest.IsolatedAsyncioTestCase):
         headers = list(self.headers.items()) + [("X-Upload-Token", self.token)]
         self.assertEqual((await self.client.post(self.path, data=b"fixture", headers=headers)).status, 403)
 
-    async def test_large_telegram_document_receives_upload_button_without_getfile(self):
+    async def test_large_telegram_document_is_refused_without_getfile(self):
+        # The 100 MB upload page was removed; big APKs get a size hint and are never downloaded.
         message = {"chat": {"id": 123, "type": "private"}, "document": {"file_id": "fixture", "file_name": "big.apk", "file_size": 50 * 1024 * 1024}}
-        with patch.object(main, "APK_UPLOAD_SERVICE", self.service), patch.object(main, "api", AsyncMock()) as api:
+        with patch.object(main, "api", AsyncMock()) as api:
             await main.offer_apk_inspection(None, message)
             self.assertEqual(api.await_count, 1)
             self.assertEqual(api.await_args.args[1], "sendMessage")
-            markup = api.await_args.args[2]["reply_markup"]["inline_keyboard"][0][0]
-            self.assertIn("https://bot.example/apk-upload/", markup["web_app"]["url"])
+            self.assertIn("20 MB", api.await_args.args[2]["text"])
 
 
 if __name__ == "__main__":

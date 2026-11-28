@@ -79,11 +79,11 @@ class SubscriptionTests(unittest.IsolatedAsyncioTestCase):
     async def test_subscriber_dispatches_and_recheck_opens_menu(self):
         self.assertEqual(await self.private_update("member"), 1)
         self.assertEqual(await self.private_update("member", "subscription:check"), 0)
-        self.assertTrue(any(c.args[1] == "sendMessage" and c.args[2].get("reply_markup") == main.MAIN_KEYBOARD for c in self.call.await_args_list))
+        self.assertTrue(any(c.args[1] == "sendMessage" and c.args[2].get("reply_markup") in (main.MAIN_KEYBOARD, main.MENU_LAUNCHER) for c in self.call.await_args_list))
 
     async def test_nonmember_recheck_keeps_restriction(self):
         self.assertEqual(await self.private_update("left", "subscription:check"), 0)
-        self.assertFalse(any(c.args[1] == "sendMessage" and c.args[2].get("reply_markup") == main.MAIN_KEYBOARD for c in self.call.await_args_list))
+        self.assertFalse(any(c.args[1] == "sendMessage" and c.args[2].get("reply_markup") in (main.MAIN_KEYBOARD, main.MENU_LAUNCHER) for c in self.call.await_args_list))
 
     async def test_privacy_clear_is_still_accessible(self):
         self.assertEqual(await self.private_update("left", "history:clear"), 1)

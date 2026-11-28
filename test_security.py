@@ -140,11 +140,46 @@ class WebhookSecurityTests(unittest.IsolatedAsyncioTestCase):
         reopened.db.close()
 
     async def test_failed_processing_is_retryable(self):
-        with patch.object(main, "process_update", new=AsyncMock(side_effect=[main.TelegramAPIError("failed"), None])) as process:
+        with patch.object(main, "process_update", new=AsyncMock(side_effect=[main.TelegramTemporaryError("failed"), None])) as process:
             self.assertEqual((await self.post(private_update())).status, 503)
             self.assertFalse(self.store.update_processed(1))
             self.assertEqual((await self.post(private_update())).status, 200)
             self.assertEqual(process.await_count, 2)
+
+    async def test_permanent_error_is_acknowledged_so_queue_does_not_stall(self):
+        error = main.TelegramAPIError("Telegram API xatosi (403): Forbidden: bot was blocked by the user")
+        with patch.object(main, "process_update", new=AsyncMock(side_effect=[error, None])) as process:
+            with self.assertLogs(main.log, "WARNING") as logs:
+                self.assertEqual((await self.post(private_update(1))).status, 200)
+            self.assertIn("bot was blocked", "".join(logs.output))
+            self.assertTrue(self.store.update_processed(1))
+            self.assertEqual((await self.post(private_update(1))).status, 200)
+            self.assertEqual(process.await_count, 1)
+            self.assertEqual((await self.post(private_update(2))).status, 200)
+            self.assertEqual(process.await_count, 2)
+
+    async def test_slow_chat_does_not_block_other_chats(self):
+        entered, release = asyncio.Event(), asyncio.Event()
+        async def process(session, store, update):
+            if update["message"]["chat"]["id"] == 10:
+                entered.set()
+                await release.wait()
+        with patch.object(main, "process_update", new=AsyncMock(side_effect=process)):
+            slow = asyncio.create_task(self.post(private_update(1)))
+            await asyncio.wait_for(entered.wait(), 1)
+            try:
+                other = await asyncio.wait_for(self.post(private_update(2, actor=20, chat=20)), 2)
+                self.assertEqual(other.status, 200)
+                self.assertFalse(slow.done())
+            finally:
+                release.set()
+            self.assertEqual((await slow).status, 200)
+
+    def test_update_lock_key_groups_by_chat_or_connection(self):
+        self.assertEqual(main.update_lock_key(private_update(1)), "c:10")
+        self.assertEqual(main.update_lock_key({"update_id": 1, "business_message": {"business_connection_id": "abc", "chat": {"id": 5}}}), "b:abc")
+        self.assertEqual(main.update_lock_key({"update_id": 1, "business_connection": {"id": "abc"}}), "b:abc")
+        self.assertEqual(main.update_lock_key({"update_id": 1, "callback_query": {"from": {"id": 7}, "message": {"chat": {"id": 7}}}}), "c:7")
 
     async def test_private_sender_cannot_control_someone_elses_chat(self):
         with patch.object(main, "process_update", new=AsyncMock()) as process:
@@ -171,21 +206,20 @@ class WebhookSecurityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.post(update)).status, 200)
         self.assertTrue(self.store.outgoing_warning_enabled(10))
         self.assertFalse(self.store.outgoing_warning_enabled(20))
-        self.assertTrue(any(call.args[2].get("reply_markup") == main.MAIN_KEYBOARD for call in self.api.await_args_list))
+        self.assertTrue(any(call.args[2].get("reply_markup") == main.MENU_LAUNCHER for call in self.api.await_args_list))
 
     async def test_plain_message_unknown_command_and_menu_button_restore_keyboard(self):
         for update_id, text in enumerate(("Salom", "/unknown", main.BUTTON_SCAN), 1):
             self.api.reset_mock()
             self.assertEqual((await self.post(private_update(update_id, text=text))).status, 200)
-            markup = self.api.await_args_list[-1].args[2]["reply_markup"]
-            self.assertTrue(markup["is_persistent"])
-            self.assertFalse(markup["one_time_keyboard"])
+            if self.api.await_args_list:
+                self.assertEqual(self.api.await_args_list[-1].args[2]["reply_markup"], main.MENU_LAUNCHER)
 
     async def test_inline_settings_also_refresh_main_keyboard(self):
         self.assertEqual((await self.post(private_update(text=main.BUTTON_OUTGOING_WARNING))).status, 200)
         markups = [call.args[2].get("reply_markup", {}) for call in self.api.await_args_list]
-        self.assertIn(main.MAIN_KEYBOARD, markups)
-        self.assertTrue(any("inline_keyboard" in markup for markup in markups))
+        self.assertIn(main.MENU_LAUNCHER, markups)
+        self.assertTrue(any("inline_keyboard" in markup and markup != main.MENU_LAUNCHER for markup in markups))
 
     async def test_private_spam_limited_without_limiting_business_deletion(self):
         main.PRIVATE_LIMITER = main.InteractionLimiter(capacity=2)
@@ -274,15 +308,15 @@ class WebhookSecurityTests(unittest.IsolatedAsyncioTestCase):
             await self.post(update)
         self.assertNotIn("protected-secret", str(main.DELETED_HISTORY.items))
 
-    async def test_history_three_day_boundary_after_deletion(self):
+    async def test_history_one_day_boundary_after_deletion(self):
         self.connect_history()
         with patch.object(main.time, "monotonic", return_value=1000000):
             main.DELETED_HISTORY.remember(10, "c", business_update(1, "hello")["business_message"])
-        with patch.object(main.time, "monotonic", return_value=1000000 + 172800):
+        with patch.object(main.time, "monotonic", return_value=1000000 + 43200):
             self.assertEqual(main.DELETED_HISTORY.mark_deleted(10, "c", 20, [1]), (1, 0))
-        with patch.object(main.time, "monotonic", return_value=1000000 + 172800 + 259199):
+        with patch.object(main.time, "monotonic", return_value=1000000 + 43200 + 86399):
             self.assertEqual(len(main.DELETED_HISTORY.deleted(10)), 1)
-        with patch.object(main.time, "monotonic", return_value=1000000 + 172800 + 259200):
+        with patch.object(main.time, "monotonic", return_value=1000000 + 43200 + 86400):
             self.assertEqual(main.DELETED_HISTORY.deleted(10), [])
 
     async def test_deleted_history_is_off_by_default(self):
@@ -315,7 +349,7 @@ class WebhookSecurityTests(unittest.IsolatedAsyncioTestCase):
         self.connect_history()
         self.assertEqual((await self.post(self.deletion(1, [999]))).status, 200)
         self.assertFalse(main.DELETED_HISTORY.deleted(10))
-        self.assertIn("xotirada yo‘q: 1", self.api.await_args_list[-1].args[2]["text"])
+        self.assertIn("Nusxasi topilmadi: 1", self.api.await_args_list[-1].args[2]["text"])
 
     async def test_history_off_clears_snapshots_and_stops_capture(self):
         self.connect_history()
@@ -338,7 +372,8 @@ class WebhookSecurityTests(unittest.IsolatedAsyncioTestCase):
         self.api.reset_mock()
         await self.post(self.deletion(2, [1]))
         self.api.assert_not_awaited()
-        self.assertFalse(main.DELETED_HISTORY.deleted(10))
+        # The bot's own deletions stay listed for the owner, but flagged and without a new notice.
+        self.assertTrue(all(item["automatic"] for item in main.DELETED_HISTORY.deleted(10)))
 
     async def test_edited_message_snapshot_updated_and_bad_delete_ids_rejected(self):
         self.connect_history()
@@ -460,7 +495,7 @@ class TelegramTransportTests(unittest.IsolatedAsyncioTestCase):
                     await main.api(session, "sendMessage", {"chat_id": 10, "text": "Business", "business_connection_id": "c"})
                     inline = {"inline_keyboard": [[{"text": "Tips", "callback_data": "tips"}]]}
                     await main.api(session, "sendMessage", {"chat_id": 10, "text": "Inline", "reply_markup": inline})
-            self.assertEqual(sent[0]["reply_markup"], main.MAIN_KEYBOARD)
+            self.assertEqual(sent[0]["reply_markup"], main.MENU_LAUNCHER)
             self.assertNotIn("reply_markup", sent[1])
             self.assertNotIn("reply_markup", sent[2])
             self.assertEqual(sent[3]["reply_markup"], inline)

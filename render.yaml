@@ -1,9 +1,9 @@
 services:
   - type: web
-    name: telegram-himoya-bot
+    name: himoya-bot
     runtime: python
     plan: free
-    region: frankfurt
+    region: oregon
     buildCommand: pip install -r requirements.txt
     startCommand: python main.py
     healthCheckPath: /healthz
