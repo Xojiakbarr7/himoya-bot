@@ -13,7 +13,7 @@ import recovery_announcement
 import hashlib
 import io
 import struct
-from collections import Counter, OrderedDict, deque
+from collections import Counter, OrderedDict
 import html
 import ipaddress
 import json
@@ -29,6 +29,8 @@ from urllib.parse import urlsplit
 
 import aiohttp
 from aiohttp import web
+from common import InteractionLimiter, TelegramAPIError, TelegramTemporaryError
+from history_store import MEDIA_METHODS, PostgresMessageHistory, TemporaryMessageHistory, history_media  # noqa: F401 (re-export)
 from threat_intel import DomainReputation, HashReputation, MAX_APK_BYTES, MAX_UPLOAD_BYTES, RISK_PERMISSIONS, inspect_apk, inspect_apk_file
 from subscription import SubscriptionGate
 
@@ -118,271 +120,12 @@ for handler in logging.getLogger().handlers:
     handler.setFormatter(SafeLogFormatter("%(asctime)s %(levelname)s %(message)s"))
 
 
-class InteractionLimiter:
-    """Bound memory and limit direct bot commands; never drop Business protection updates."""
-
-    def __init__(self, capacity: int = 20, period: float = 60, max_keys: int = 10000) -> None:
-        self.capacity, self.period, self.max_keys = capacity, period, max_keys
-        self.entries: OrderedDict[tuple[str, int], deque[float]] = OrderedDict()
-
-    def allow(self, key: tuple[str, int]) -> bool:
-        now = time.monotonic()
-        while self.entries and next(iter(self.entries.values()))[-1] <= now - self.period:
-            self.entries.popitem(last=False)
-        events = self.entries.pop(key, deque())
-        while events and events[0] <= now - self.period:
-            events.popleft()
-        allowed = len(events) < self.capacity
-        if allowed:
-            events.append(now)
-        self.entries[key] = events
-        while len(self.entries) > self.max_keys:
-            self.entries.popitem(last=False)
-        return allowed
-
-
 PRIVATE_LIMITER = InteractionLimiter()
 SUBSCRIPTION_NOTICE_LIMITER = InteractionLimiter(capacity=1, period=600)
 APK_SCAN_LIMITER = InteractionLimiter(capacity=3, period=3600)
 APK_REQUESTS: OrderedDict[str, dict[str, Any]] = OrderedDict()
 APK_SCAN_JOBS: set[asyncio.Task] = set()
 APK_SCAN_SEMAPHORE = asyncio.Semaphore(1)
-
-
-MEDIA_METHODS = {
-    "photo": "sendPhoto", "video": "sendVideo", "voice": "sendVoice",
-    "audio": "sendAudio", "document": "sendDocument", "animation": "sendAnimation",
-    "video_note": "sendVideoNote", "sticker": "sendSticker",
-}
-
-
-def history_media(message: dict[str, Any]) -> dict[str, str] | None:
-    # Do not retain protected, paid or disappearing media. No file download/bypass.
-    if any(message.get(k) for k in ("has_protected_content", "paid_media", "ttl_seconds", "self_destruct_time")):
-        return None
-    for kind in ("animation", "photo", "video", "voice", "audio", "document", "video_note", "sticker"):
-        value = message.get(kind)
-        if kind == "photo" and isinstance(value, list):
-            value = value[-1] if value else None
-        if not isinstance(value, dict) or value.get("ttl_seconds"):
-            continue
-        file_id = value.get("file_id")
-        if isinstance(file_id, str) and 0 < len(file_id) <= 512:
-            media = {"kind": kind, "file_id": file_id}
-            if kind == "sticker":
-                thumb = (value.get("thumbnail") or {}).get("file_id")
-                if isinstance(thumb, str):
-                    media["preview"] = thumb
-                media["emoji"] = value.get("emoji") or "🖼️"
-            elif kind == "photo":
-                sizes = [photo for photo in message["photo"] if photo.get("file_id") and photo.get("width", 0) <= 960]
-                if sizes:
-                    media["preview"] = sizes[-1]["file_id"]
-            return media
-    return None
-
-
-class TemporaryMessageHistory:
-    """Opt-in bounded snapshots. PostgreSQL backend is configured separately."""
-
-    def __init__(self, ttl: float = 86400, per_owner: int = 1000, total: int = 20000) -> None:
-        self.ttl, self.per_owner, self.total = ttl, per_owner, total
-        self.items: OrderedDict[tuple[str, int, int], dict[str, Any]] = OrderedDict()
-
-    def prune(self) -> None:
-        now = time.monotonic()
-        for key in [key for key, item in self.items.items() if item["expires"] <= now]:
-            del self.items[key]
-
-    def clear(self, owner: int) -> None:
-        for key in [key for key, item in self.items.items() if item["owner"] == owner]:
-            del self.items[key]
-
-    def remember(self, owner: int, connection: str, message: dict[str, Any], ignored: bool = False) -> None:
-        self.prune()
-        key = (connection, int(message["chat"]["id"]), int(message["message_id"]))
-        previous = self.items.pop(key, None)
-        sender = message.get("from") or {}
-        name = " ".join(str(sender.get(field) or "") for field in ("first_name", "last_name")).strip()
-        name = ("@" + sender["username"]) if sender.get("username") else name or str(sender.get("id") or "Noma’lum")
-        media = history_media(message) if not ignored else None
-        text = message.get("text") or message.get("caption") or ("[" + media["kind"] + "]" if media else "[Bu turdagi xabar saqlanmaydi]")
-        self.items[key] = {
-            "sent_at": message.get("date"), "deleted_at": (previous or {}).get("deleted_at"),
-            "owner": owner, "sender": name[:128], "text": "" if ignored else str(text)[:4096],
-            "expires": time.monotonic() + self.ttl, "deleted": previous["deleted"] if previous else False, "ignored": ignored, "media": media,
-            "token": previous["token"] if previous else secrets.token_urlsafe(12),
-        }
-        owner_keys = [key for key, item in self.items.items() if item["owner"] == owner]
-        for key in owner_keys[:-self.per_owner]:
-            del self.items[key]
-        while len(self.items) > self.total:
-            self.items.popitem(last=False)
-
-    def mark_deleted(self, owner: int, connection: str, chat_id: int, message_ids: list[int], automatic=False) -> tuple[int, int]:
-        self.prune()
-        found = missing = 0
-        for message_id in set(message_ids):
-            item = self.items.get((connection, chat_id, message_id))
-            if item is None or item["owner"] != owner:
-                missing += 1
-            elif not item["ignored"] and not item["deleted"]:
-                item.update(deleted=True, deleted_at=int(time.time()), automatic=automatic)
-                if automatic and (item.get("media") or {}).get("kind") not in {"photo", "sticker"}:
-                    item["media"] = None
-                item["expires"] = time.monotonic() + self.ttl
-                found += 1
-        return found, missing
-
-    def deleted(self, owner: int) -> list[dict[str, Any]]:
-        self.prune()
-        return [dict(item, chat_id=key[1], connection=key[0])
-                for key, item in reversed(self.items.items())
-                if item["owner"] == owner and item["deleted"]]
-
-    def detail(self, owner: int, token: str) -> dict[str, Any] | None:
-        return next((item for item in self.deleted(owner) if item["token"] == token), None)
-
-    def record_bot_user(self, user_id: int, started: bool = False, business: bool = False) -> None:
-        return None
-
-    def bot_user_counts(self) -> tuple[int, int]:
-        return (0, 0)
-
-
-class PostgresMessageHistory:
-    """Durable, owner-scoped 24-hour history; all SQL values are bound parameters."""
-
-    def __init__(self, url: str) -> None:
-        import psycopg
-        self.driver, self.url = psycopg, url
-        self._execute([
-            ("CREATE TABLE IF NOT EXISTS qalqon_history (connection TEXT NOT NULL, chat BIGINT NOT NULL, message BIGINT NOT NULL, owner BIGINT NOT NULL, expires DOUBLE PRECISION NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(connection,chat,message))", ()),
-            ("CREATE INDEX IF NOT EXISTS qalqon_history_owner_age ON qalqon_history(owner,expires)", ()),
-            ("CREATE TABLE IF NOT EXISTS qalqon_history_settings (owner BIGINT PRIMARY KEY, enabled INTEGER NOT NULL)", ()),
-            ("CREATE TABLE IF NOT EXISTS qalqon_security_events (id BIGSERIAL PRIMARY KEY, owner BIGINT NOT NULL, connection TEXT NOT NULL, chat BIGINT NOT NULL, chat_label TEXT NOT NULL, category TEXT NOT NULL, action TEXT NOT NULL, score INTEGER NOT NULL, created_at DOUBLE PRECISION NOT NULL)", ()),
-            ("CREATE INDEX IF NOT EXISTS qalqon_security_events_owner_age ON qalqon_security_events(owner,created_at)", ()),
-            ("CREATE TABLE IF NOT EXISTS qalqon_bot_users (user_id BIGINT PRIMARY KEY, started INTEGER NOT NULL DEFAULT 0, business INTEGER NOT NULL DEFAULT 0)", ()),
-        ])
-        self.prune()
-        # Apply the shorter retention window to existing records as well.
-        self._execute([("UPDATE qalqon_history SET expires=%s WHERE expires>%s", (time.time() + 86400, time.time() + 86400))])
-
-    def _execute(self, statements):
-        try:
-            with self.driver.connect(self.url, connect_timeout=30, sslmode="require") as connection:
-                result = []
-                for sql, values in statements:
-                    cursor = connection.execute(sql, values)
-                    result = cursor.fetchall() if cursor.description else []
-                return result
-        except self.driver.Error as exc:
-            detail = str(exc).lower()
-            reason = "database_error"
-            for marker, category in (
-                ("invalid connection option", "invalid_connection_string"),
-                ("missing", "invalid_connection_string"),
-                ("password authentication failed", "authentication_failed"),
-                ("could not translate host", "hostname_resolution_failed"),
-                ("name or service not known", "hostname_resolution_failed"),
-                ("timeout", "connection_timeout"),
-                ("unsupported startup parameter", "unsupported_startup_parameter"),
-                ("permission denied", "database_permission_denied"),
-                ("syntax error", "sql_syntax_error"),
-                ("ssl", "tls_connection_error"),
-            ):
-                if marker in detail:
-                    reason = category
-                    break
-            state = getattr(exc, "sqlstate", None)
-            state = state if isinstance(state, str) and re.fullmatch(r"[A-Z0-9]{5}", state) else "none"
-            log.error("History database failure: category=%s sqlstate=%s", reason, state)
-            # Never leak credentials, SQL parameters or message bodies to logs.
-            raise TelegramTemporaryError("Tarix bazasi vaqtincha mavjud emas") from None
-
-    def record_bot_user(self, user_id: int, started: bool = False, business: bool = False) -> None:
-        self._execute([("INSERT INTO qalqon_bot_users(user_id,started,business) VALUES(%s,%s,%s) ON CONFLICT(user_id) DO UPDATE SET started=GREATEST(qalqon_bot_users.started,excluded.started), business=GREATEST(qalqon_bot_users.business,excluded.business)", (int(user_id), int(started), int(business)))])
-
-    def bot_user_counts(self) -> tuple[int, int]:
-        rows=self._execute([("SELECT COUNT(*) FILTER (WHERE started=1), COUNT(*) FILTER (WHERE business=1) FROM qalqon_bot_users", ())])
-        return (int(rows[0][0]), int(rows[0][1])) if rows else (0,0)
-
-    def prune(self):
-        now = time.time()
-        self._execute([
-            ("DELETE FROM qalqon_history WHERE expires<=%s", (now,)),
-            ("DELETE FROM qalqon_security_events WHERE created_at<%s", (now - 30 * 86400,)),
-        ])
-
-    def clear(self, owner):
-        self._execute([("DELETE FROM qalqon_history WHERE owner=%s", (owner,))])
-
-    def enabled(self, owner):
-        rows = self._execute([("SELECT enabled FROM qalqon_history_settings WHERE owner=%s", (owner,))])
-        return bool(rows and rows[0][0])
-
-    def set_enabled(self, owner, enabled):
-        self._execute([("INSERT INTO qalqon_history_settings(owner,enabled) VALUES(%s,%s) ON CONFLICT(owner) DO UPDATE SET enabled=excluded.enabled", (owner, int(enabled)))])
-
-    def remember(self, owner, connection, message, ignored=False):
-        key = (connection, int(message["chat"]["id"]), int(message["message_id"]))
-        old = self._execute([("SELECT payload FROM qalqon_history WHERE connection=%s AND chat=%s AND message=%s AND owner=%s AND expires>%s", (*key, owner, time.time()))])
-        temporary = TemporaryMessageHistory()
-        temporary.remember(owner, connection, message, ignored)
-        item = temporary.items[key]
-        if old:
-            previous = json.loads(old[0][0])
-            item.update(token=previous["token"], deleted=previous["deleted"], deleted_at=previous.get("deleted_at"), automatic=previous.get("automatic", False))
-        item["expires"] = time.time() + 86400
-        self._execute([
-            ("INSERT INTO qalqon_history(connection,chat,message,owner,expires,payload) VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(connection,chat,message) DO UPDATE SET owner=excluded.owner,expires=excluded.expires,payload=excluded.payload", (*key, owner, item["expires"], json.dumps(item))),
-            ("DELETE FROM qalqon_history WHERE expires<=%s", (time.time(),)),
-            ("DELETE FROM qalqon_history WHERE owner=%s AND (connection,chat,message) IN (SELECT connection,chat,message FROM qalqon_history WHERE owner=%s ORDER BY expires DESC OFFSET 1000)", (owner, owner)),
-            ("DELETE FROM qalqon_history WHERE (connection,chat,message) IN (SELECT connection,chat,message FROM qalqon_history ORDER BY expires DESC OFFSET 20000)", ()),
-        ])
-
-    def mark_deleted(self, owner, connection, chat_id, message_ids, automatic=False):
-        rows = self._execute([("SELECT message,payload FROM qalqon_history WHERE owner=%s AND connection=%s AND chat=%s AND expires>%s", (owner, connection, chat_id, time.time()))])
-        records = {row[0]: json.loads(row[1]) for row in rows}
-        found = missing = 0
-        writes = []
-        for message_id in set(message_ids):
-            item = records.get(message_id)
-            if item is None:
-                missing += 1
-            elif not item["ignored"] and not item["deleted"]:
-                item.update(deleted=True, deleted_at=int(time.time()), automatic=automatic)
-                if automatic and (item.get("media") or {}).get("kind") not in {"photo", "sticker"}:
-                    item["media"] = None
-                item["expires"] = time.time() + 86400
-                found += 1
-                writes.append(("UPDATE qalqon_history SET payload=%s,expires=%s WHERE owner=%s AND connection=%s AND chat=%s AND message=%s", (json.dumps(item), item["expires"], owner, connection, chat_id, message_id)))
-        if writes:
-            self._execute(writes)
-        return found, missing
-
-    def deleted(self, owner):
-        rows = self._execute([("SELECT chat,connection,payload FROM qalqon_history WHERE owner=%s AND expires>%s ORDER BY expires DESC", (owner, time.time()))])
-        return [dict(item, chat_id=row[0], connection=row[1])
-                for row in rows if (item := json.loads(row[2]))["deleted"]]
-
-    def detail(self, owner, token):
-        return next((item for item in self.deleted(owner) if item["token"] == token), None)
-
-    def record_security_event(self, owner, connection, chat_id, chat_label, category, action, score):
-        now = time.time()
-        self._execute([
-            ("INSERT INTO qalqon_security_events(owner,connection,chat,chat_label,category,action,score,created_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)",
-             (owner, connection, chat_id, chat_label, category, action, score, now)),
-            ("DELETE FROM qalqon_security_events WHERE created_at<%s", (now - 30 * 86400,)),
-            ("DELETE FROM qalqon_security_events WHERE owner=%s AND id IN (SELECT id FROM qalqon_security_events WHERE owner=%s ORDER BY created_at DESC OFFSET 1000)", (owner, owner)),
-        ])
-
-    def security_events(self, owner, since):
-        return self._execute([
-            ("DELETE FROM qalqon_security_events WHERE created_at<%s", (time.time() - 30 * 86400,)),
-            ("SELECT chat,chat_label,category,action,score,created_at FROM qalqon_security_events WHERE owner=%s AND created_at>=%s ORDER BY created_at DESC LIMIT 1000", (owner, since)),
-        ])
 
 
 DELETED_HISTORY = TemporaryMessageHistory()
@@ -409,14 +152,6 @@ GROUP_SCAM_PHRASES = (
     "вы выиграли", "подтвердите аккаунт",
 )
 EXECUTABLE_SUFFIXES = (".exe", ".scr", ".msi", ".jar", ".bat", ".cmd")
-
-
-class TelegramAPIError(RuntimeError):
-    pass
-
-
-class TelegramTemporaryError(TelegramAPIError):
-    """Transport/rate-limit failures must remain retryable by Telegram."""
 
 
 class Store:
@@ -974,7 +709,7 @@ async def handle_start(session: aiohttp.ClientSession, chat_id: int) -> None:
             "1️⃣ Shaxsiy chatlar uchun Telegram <b>Sozlamalar → Telegram Business → Chatbotlar</b> bo‘limida Qalqon AI’ni ulang va kerakli ruxsatlarni bering.\n"
             "2️⃣ Guruh himoyasi uchun botni guruhga qo‘shib, xabarlarni o‘chirish huquqiga ega admin qiling.\n"
             "3️⃣ Kanal yoki guruhga qaytish uchun uni oldindan ulang va zaxira kalitni xavfsiz saqlang.\n\n"
-            "🔒 Tarix ixtiyoriy: yoqilganda xabar matni va media identifikatori bazada saqlanadi; ularni bot ilova darajasida shifrlamaydi. Batafsil: «O‘chirilgan xabarlar».\n\n"
+            "🔒 Tarix ixtiyoriy: yoqilganda xabar matni va media identifikatori 24 soat saqlanadi; bazada AES-256 bilan shifrlanadi, kalit faqat serverda turadi. Batafsil: «O‘chirilgan xabarlar».\n\n"
             "ℹ️ Bot to‘liq antivirus emas; ayrim funksiyalar Telegram ruxsatlari va cheklovlariga bog‘liq."
         ),
         "parse_mode": "HTML",
@@ -1002,8 +737,11 @@ async def send_history_menu(session: aiohttp.ClientSession, store: Store, owner:
         "Yoqsangiz, bot yangi kiruvchi xabarlarning matni va oddiy media identifikatorini "
         "24 soatgacha (1 kun), oxirgi 1000 ta xabar doirasida saqlaydi. O‘chirilishi aniqlansa yana 24 soat saqlaydi. "
         "Rasm, video, ovoz, audio, hujjat, GIF va stiker qo‘llanadi. Fayl yuklab olinmaydi. "
-        "Bir martalik va himoyalangan media saqlanmaydi. Matn va media identifikatorlari "
-        "xizmat bazasida shifrlanmagan holda saqlanadi; faqat ishonchingiz bo‘lsa yoqing.\n\n"
+        "Bir martalik va himoyalangan media saqlanmaydi. "
+        + ("Matn va media identifikatorlari bazada AES-256 bilan shifrlangan holda saqlanadi; kalit faqat bot serverida turadi, "
+           "shuning uchun bot xizmati ularni ocha oladi — faqat ishonchingiz bo‘lsa yoqing.\n\n"
+           if isinstance(DELETED_HISTORY, PostgresMessageHistory) and DELETED_HISTORY.cipher.enabled else
+           "Matn va media identifikatorlari shifrlanmagan holda saqlanadi; faqat ishonchingiz bo‘lsa yoqing.\n\n")
         + ("✅ Tashqi baza ulangan: tarix server restartidan keyin ham qoladi.\n\n" if isinstance(DELETED_HISTORY, PostgresMessageHistory) else
            "⚠️ Doimiy baza hali ulanmagan: restartda tarix yo‘qoladi, 24 soat kafolatlanmaydi.\n\n") +
         "Telegram o‘chirish hodisasini yuborsa, oldindan eslab qolingan matnni shu bot chatida ko‘rishingiz mumkin. "
@@ -2532,7 +2270,7 @@ async def run() -> None:
     if history_url:
         try:
             DELETED_HISTORY = PostgresMessageHistory(history_url)
-            log.info("History storage: PostgreSQL connected; schema and cleanup verified")
+            log.info("History storage: PostgreSQL connected; schema and cleanup verified; encryption %s", "on" if DELETED_HISTORY.cipher.enabled else "OFF")
         except TelegramTemporaryError:
             DELETED_HISTORY = TemporaryMessageHistory()
             log.error("History storage: PostgreSQL unavailable at startup; bot continues in RAM-only mode")
