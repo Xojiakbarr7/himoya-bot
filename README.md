@@ -72,6 +72,16 @@ Yuborilgan xabar ostiga ogohlantirish yozish uchun **⚠️ Yuborilgan xabar ogo
 
 BotFather’da bot uchun guruhlarga qo‘shishga ruxsat bering (**Allow Groups**). Botni guruhga qo‘shib, administrator qiling va **Delete Messages** huquqini bering. Admin botlar guruh xabarlarini oladi; oddiy a’zo bo‘lsa, Telegram maxfiylik rejimi sabab barcha xabarlarni ko‘rmasligi mumkin. Bot har qanday havolani o‘chiradi, shu jumladan xavfsiz havolalarni ham. APK va ishga tushadigan fayllar esa fayl turi bo‘yicha belgilanadi — ichidagi kod tahlil qilinmaydi. O‘chirish muvaffaqiyatli bo‘lgandan keyin guruhga yuboruvchi va sabab ko‘rsatilgan xabar yoziladi. Telegram Bot API xabarni faqat yuborilganidan keyingi 48 soat ichida o‘chirishga ruxsat beradi; bu bot xabarlarni kelishi bilan tekshiradi.
 
+**Havola sozlamasi (faqat guruh adminlari):**
+
+- `/havola` — joriy sozlamani ko‘rsatadi.
+- `/havola hammasi` — ishonchli domenlardan tashqari barcha havolalar o‘chiriladi (standart).
+- `/havola shubhali` — faqat xavf tekshiruvida shubhali chiqqan havolalar o‘chiriladi (qisqartirilgan havola, IP manzil, punycode, Telegram’ga o‘xshatilgan domen, fishing bazasi).
+- `/havola ochiq` — havolalar o‘chirilmaydi.
+- `/ruxsat youtube.com` va `/ruxsat_ochir youtube.com` — ishonchli domen (subdomenlari bilan) qo‘shish/olib tashlash, ko‘pi bilan 50 ta.
+
+Adminlar havola va e’lon yubora oladi, ularning xabarlari tekshirilmaydi. APK va ishga tushiriladigan fayllar esa admindan kelsa ham o‘chiriladi: buzilgan admin akkaunti zararli dastur tarqatishning keng tarqalgan yo‘li. Sozlamalar PostgreSQL’da saqlanadi.
+
 ## O‘rnatish
 
 1. `@BotFather` orqali bot yarating. BotFather’da botning **Business Mode** imkoniyatini yoqing.

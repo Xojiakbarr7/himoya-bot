@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import channel_recovery
+import group_rules
 import recovery_announcement
 import hashlib
 import io
@@ -129,6 +130,7 @@ APK_SCAN_SEMAPHORE = asyncio.Semaphore(1)
 
 
 DELETED_HISTORY = TemporaryMessageHistory()
+GROUP_RULES: group_rules.GroupRules | None = None
 DELETION_NOTICE_LIMITER = InteractionLimiter(capacity=6)
 
 URL_RE = re.compile(r"(?i)(?:https?://|www\.)[^\s<>\]\[(){}\"']+|\bt\.me/[^\s<>\]\[(){}\"']+")
@@ -1532,7 +1534,7 @@ async def handle_apk_callback(session: aiohttp.ClientSession, query: dict[str, A
     task.add_done_callback(APK_SCAN_JOBS.discard)
 
 
-def group_moderation_reason(message: dict[str, Any]) -> str:
+def group_moderation_reason(message: dict[str, Any], policy: tuple[str, set[str]] = ("all", set())) -> str:
     document = message.get("document") or {}
     file_name = str(document.get("file_name") or "").lower()
     mime = str(document.get("mime_type") or "").lower()
@@ -1542,8 +1544,12 @@ def group_moderation_reason(message: dict[str, Any]) -> str:
         "application/x-msdownload", "application/x-executable", "application/java-archive",
     }:
         return "ishga tushiriladigan fayl"
-    if urls_from_message(message):
+    mode, trusted = policy
+    links = [url for url in urls_from_message(message) if not group_rules.is_trusted(host_from_url(url), trusted)]
+    if links and mode == "all":
         return "havola"
+    if links and mode == "suspicious" and any(inspect_url(url)[0] >= 35 for url in links):
+        return "shubhali havola"
     body = f"{message.get('text') or ''} {message.get('caption') or ''}".lower()
     if any(phrase in body for phrase in GROUP_SCAM_PHRASES):
         return "firibgarlikka o‘xshash matn"
@@ -1565,14 +1571,61 @@ def group_sender_html(message: dict[str, Any]) -> str:
     return "Guruh a’zosi"
 
 
+async def is_group_admin(session: aiohttp.ClientSession, message: dict[str, Any]) -> bool:
+    chat_id = (message.get("chat") or {}).get("id")
+    if (message.get("sender_chat") or {}).get("id") == chat_id:
+        return True  # anonymous admin posting as the group
+    user_id = (message.get("from") or {}).get("id")
+    if not isinstance(chat_id, int) or not isinstance(user_id, int):
+        return False
+    cached = GROUP_RULES.cached_admin(chat_id, user_id) if GROUP_RULES else None
+    if cached is not None:
+        return cached
+    try:
+        member = await api(session, "getChatMember", {"chat_id": chat_id, "user_id": user_id})
+    except TelegramAPIError as exc:
+        if isinstance(exc, TelegramTemporaryError):
+            raise
+        return False
+    admin = isinstance(member, dict) and member.get("status") in {"creator", "administrator"}
+    if GROUP_RULES:
+        GROUP_RULES.remember_admin(chat_id, user_id, admin)
+    return admin
+
+
+async def handle_group_command(session: aiohttp.ClientSession, message: dict[str, Any]) -> bool:
+    text = str(message.get("text") or "").strip()
+    command = text.split(maxsplit=1)[0].split("@", 1)[0].lower() if text else ""
+    if command not in group_rules.COMMANDS:
+        return False
+    chat_id = int(message["chat"]["id"])
+    if GROUP_RULES is None:
+        reply = "Guruh sozlamalari hozircha mavjud emas."
+    elif not await is_group_admin(session, message):
+        reply = "Bu sozlamani faqat guruh adminlari o‘zgartiradi."
+    else:
+        reply = group_rules.apply_command(GROUP_RULES, chat_id, text)
+    await api(session, "sendMessage", {"chat_id": chat_id, "text": reply, "parse_mode": "HTML",
+                                       "disable_web_page_preview": True,
+                                       "reply_parameters": {"message_id": message["message_id"], "allow_sending_without_reply": True}})
+    return True
+
+
 async def moderate_group_message(session: aiohttp.ClientSession, message: dict[str, Any]) -> None:
-    reason = group_moderation_reason(message)
-    if not reason:
-        return
     chat = message.get("chat") or {}
     chat_id = chat.get("id")
     message_id = message.get("message_id")
     if not chat_id or not message_id:
+        return
+    if await handle_group_command(session, message):
+        return
+    policy = GROUP_RULES.get(chat_id) if GROUP_RULES else ("all", set())
+    reason = group_moderation_reason(message, policy)
+    if not reason:
+        return
+    # Admins may post links and announcements, but APK/executables are removed even
+    # from admins: a hijacked admin account is a common way to spread malware.
+    if reason not in {"APK fayl", "ishga tushiriladigan fayl"} and await is_group_admin(session, message):
         return
     try:
         await api(session, "deleteMessage", {"chat_id": chat_id, "message_id": message_id})
@@ -2265,7 +2318,7 @@ async def run_webhook(session: aiohttp.ClientSession, store: Store) -> None:
 
 
 async def run() -> None:
-    global DELETED_HISTORY
+    global DELETED_HISTORY, GROUP_RULES
     history_url = os.environ.get("HISTORY_DATABASE_URL", "").strip()
     if history_url:
         try:
@@ -2279,11 +2332,17 @@ async def run() -> None:
     if not re.fullmatch(r"[0-9]{6,}:[A-Za-z0-9_-]{20,}", BOT_TOKEN):
         raise SystemExit("BOT_TOKEN topilmadi yoki formati noto‘g‘ri. Render maxfiy sozlamasini tekshiring.")
     store = Store(DB_PATH)
-    if isinstance(DELETED_HISTORY, PostgresMessageHistory):
+    durable = DELETED_HISTORY if isinstance(DELETED_HISTORY, PostgresMessageHistory) else None
+    if durable is not None:
         try:
-            store.attach_durable(DELETED_HISTORY)
+            store.attach_durable(durable)
         except TelegramTemporaryError:
             log.error("Business connections: PostgreSQL unavailable; local copy only until restart")
+    try:
+        GROUP_RULES = group_rules.GroupRules(store.db, durable)
+    except TelegramTemporaryError:
+        GROUP_RULES = group_rules.GroupRules(store.db)
+        log.error("Group rules: PostgreSQL unavailable; local copy only until restart")
     timeout = aiohttp.ClientTimeout(total=40, connect=15)
     connector = aiohttp.TCPConnector(limit=10, ttl_dns_cache=300)
     async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
