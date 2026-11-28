@@ -8,7 +8,9 @@ temporary upload file with explicit consent. Opt-in history stores text and medi
 from __future__ import annotations
 
 import asyncio
+import alerts
 import channel_recovery
+import weekly_report
 import group_rules
 import recovery_announcement
 import hashlib
@@ -119,6 +121,8 @@ class SafeLogFormatter(logging.Formatter):
 
 for handler in logging.getLogger().handlers:
     handler.setFormatter(SafeLogFormatter("%(asctime)s %(levelname)s %(message)s"))
+ERROR_ALERTS = alerts.ErrorAlerts(redact_secrets)
+log.addHandler(ERROR_ALERTS)
 
 
 PRIVATE_LIMITER = InteractionLimiter()
@@ -1805,6 +1809,22 @@ async def process_update(session: aiohttp.ClientSession, store: Store, update: d
             await api(session, "answerCallbackQuery", {"callback_query_id": query["id"]})
             await send_video_guide(session, store, int(query["from"]["id"]))
             return
+        if data in {weekly_report.OFF, weekly_report.ON}:
+            owner = int(query["from"]["id"])
+            enabled = data == weekly_report.ON
+            if isinstance(DELETED_HISTORY, PostgresMessageHistory):
+                weekly_report.set_enabled(DELETED_HISTORY, owner, enabled)
+                notice = "Haftalik hisobot yoqildi." if enabled else "Haftalik hisobot o‘chirildi."
+            else:
+                notice = "Hisobot sozlamasi hozircha mavjud emas."
+            await api(session, "answerCallbackQuery", {"callback_query_id": query["id"], "text": notice})
+            message = query.get("message") or {}
+            if message.get("message_id"):
+                button = ({"text": "🔕 Haftalik hisobotni o‘chirish", "callback_data": weekly_report.OFF} if enabled
+                          else {"text": "🔔 Haftalik hisobotni yoqish", "callback_data": weekly_report.ON})
+                await api(session, "editMessageReplyMarkup", {"chat_id": owner, "message_id": message["message_id"],
+                                                              "reply_markup": {"inline_keyboard": [[button]]}})
+            return
         if data == "menu:open":
             await api(session, "answerCallbackQuery", {"callback_query_id": query["id"]})
             await api(session, "sendMessage", {"chat_id": int(query["from"]["id"]), "text": "Kerakli bo‘limni tanlang:", "reply_markup": MAIN_KEYBOARD})
@@ -2386,18 +2406,37 @@ async def run() -> None:
                     await asyncio.sleep(30)
         announcement_task = asyncio.create_task(send_recovery_announcement())
         reputation_task = asyncio.create_task(THREAT_INTEL.run(session))
+        background = [reputation_task, announcement_task]
+        alert_chat = os.environ.get("ALERT_CHAT_ID", "").strip()
+        if re.fullmatch(r"-?[0-9]{5,20}", alert_chat):
+            async def deliver_alerts() -> None:
+                while True:
+                    await asyncio.sleep(30)
+                    text = ERROR_ALERTS.drain()
+                    if text:
+                        try:
+                            await api(session, "sendMessage", {"chat_id": int(alert_chat), "text": text,
+                                                               "disable_web_page_preview": True})
+                        except TelegramAPIError:
+                            pass  # never log here: it would feed the alert loop
+            background.append(asyncio.create_task(deliver_alerts()))
+            log.info("Error alerts: enabled")
+        else:
+            log.info("Error alerts: off (set ALERT_CHAT_ID to enable)")
+        if durable is not None:
+            background.append(asyncio.create_task(weekly_report.run(
+                lambda method, payload: api(session, method, payload), durable,
+                lambda owner: store.security_events(owner, time.time() - 7 * 86400))))
         try:
             if os.environ.get("RENDER_EXTERNAL_URL"):
                 await run_webhook(session, store)
             else:
                 await run_polling(session, store)
         finally:
-            reputation_task.cancel()
-            announcement_task.cancel()
-            jobs = list(APK_SCAN_JOBS)
+            jobs = background + list(APK_SCAN_JOBS)
             for job in jobs:
                 job.cancel()
-            await asyncio.gather(reputation_task, announcement_task, *jobs, return_exceptions=True)
+            await asyncio.gather(*jobs, return_exceptions=True)
 
 
 if __name__ == "__main__":
