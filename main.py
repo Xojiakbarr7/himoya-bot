@@ -2409,6 +2409,9 @@ async def run() -> None:
     async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
         me = await api(session, "getMe")
         log.info("Bot ishga tushdi: @%s", me.get("username", "unknown"))
+        log.info("APK scanners: VirusTotal hash lookup %s; ClamAV %s",
+                 "configured" if os.environ.get("VIRUSTOTAL_API_KEY", "").strip() else "NOT configured",
+                 "configured" if os.environ.get("CLAMAV_SOCKET", "").strip() else "NOT configured")
         SUBSCRIPTION_GATE.bot_id = int(me["id"])
         if SUBSCRIPTION_GATE.channel:
             ready = await SUBSCRIPTION_GATE.admin_ready(lambda method, payload: api(session, method, payload), force=True)
