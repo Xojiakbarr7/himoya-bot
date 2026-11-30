@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Qalqon</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --bg:#F4F6F9;--card:#FFFFFF;--line:#E3E7EE;--divider:#EEF1F5;--ink:#0E1726;--muted:#5B6577;
+  --accent:#1B5FD9;--accent-text:#1B5FD9;--soft:#E8F0FF;--track:#C5CCD6;--seg:#E6E9EF;--seg-on:#FFFFFF;
+  --input:#F6F8FB;--input-line:#D5DBE4;--thread:#EEF2F7;--bubble:#FFFFFF;--media:#D9E2EE;--bar-dim:#BFD3F7;
+  --ok-bg:#E6F4EC;--ok:#1E6B3F;--warn-bg:#FFF3DF;--warn:#8A5200;--bad-bg:#FDECEA;--bad:#B42318;--shadow:rgba(10,20,40,.14);
+}
+:root[data-theme="dark"]{
+  --bg:#0F1621;--card:#18212E;--line:#253142;--divider:#223042;--ink:#EEF2F7;--muted:#9AA6B8;
+  --accent-text:#7FB0FF;--soft:#1C2C47;--track:#3A4658;--seg:#202B3A;--seg-on:#2E3C52;
+  --input:#121A25;--input-line:#2C3A4E;--thread:#121A25;--bubble:#223044;--media:#2C3A4E;--bar-dim:#2E4466;
+  --ok-bg:#16301F;--ok:#5FD39A;--warn-bg:#3A2C14;--warn:#F5BD5C;--bad-bg:#3A1E1E;--bad:#FF8A80;--shadow:rgba(0,0,0,.4);
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:15px/1.4 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--accent-text)}
+:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
+main{max-width:560px;margin:0 auto;padding:16px 16px calc(112px + env(safe-area-inset-bottom))}
+.screen{display:flex;flex-direction:column;gap:16px}
+h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-.6px}
+.sub{margin:4px 0 0;font-size:14px;color:var(--muted)}
+h2{margin:0 4px;font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+.section{display:flex;flex-direction:column;gap:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.pad{padding:14px}
+.row{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:56px;border-bottom:1px solid var(--divider);width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left}
+.row:last-child{border-bottom:0}
+.grow{flex:1;min-width:0}
+.title{display:block;font-size:15px;font-weight:600}
+.info{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.icon{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--soft);color:var(--accent-text)}
+.icon.off{background:var(--divider);color:var(--muted)}
+.icon.bad{background:var(--bad-bg);color:var(--bad);font-size:11px;font-weight:800}
+.icon.warn{background:var(--warn-bg);color:var(--warn)}
+.switch{flex:none;width:48px;height:28px;border-radius:999px;padding:3px;background:var(--track);transition:background .2s}
+.switch::before{content:"";display:block;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
+[aria-checked="true"] .switch{background:var(--accent)}
+[aria-checked="true"] .switch::before{transform:translateX(20px)}
+[aria-disabled="true"]{opacity:.55}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;font-size:13px;font-weight:600}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.bad{background:var(--bad-bg);color:var(--bad)}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.btn{min-height:50px;border:0;border-radius:14px;background:var(--accent);color:#fff;font-weight:600;font-size:16px;padding:0 16px;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.btn.ghost{background:var(--seg);color:var(--ink)}
+.btn.danger{background:#B42318}
+.btn.link{background:none;color:var(--accent-text)}
+.btn[disabled]{opacity:.6}
+.chip{padding:6px 10px;border-radius:9px;background:var(--soft);color:var(--accent-text);font-size:13px;font-weight:600;border:0;min-height:32px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--seg);border-radius:11px;padding:3px}
+.seg button{min-height:36px;border:0;border-radius:9px;background:transparent;font-weight:600;font-size:13px;color:var(--muted);padding:0 10px}
+.seg button[aria-checked="true"],.seg button[aria-selected="true"]{background:var(--seg-on);color:var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}
+.stat b{display:block;font-size:24px}.stat span{font-size:12px;color:var(--muted)}
+.notice{display:flex;gap:10px;align-items:flex-start;border-radius:14px;padding:12px;font-size:14px;line-height:1.4}
+.notice.warn{background:var(--warn-bg);color:var(--warn)}.notice.info{background:var(--soft);color:var(--ink)}.notice.bad{background:var(--bad-bg);color:var(--bad)}
+.muted{color:var(--muted)}.small{font-size:13px}.center{text-align:center}
+.empty{border:1.5px dashed var(--input-line);border-radius:18px;padding:24px 16px;text-align:center;color:var(--muted);font-size:14px}
+nav{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:536px;margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:6px;box-shadow:0 8px 24px var(--shadow);z-index:5}
+nav button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0;min-height:48px;border:0;border-radius:16px;background:none;color:var(--muted);font-size:11px;font-weight:500}
+nav button[aria-current="page"]{background:var(--soft);color:var(--accent-text);font-weight:700}
+textarea,input[type=search]{width:100%;border:1px solid var(--input-line);border-radius:14px;background:var(--input);padding:12px;font-size:15px;resize:none}
+input[type=search]{padding-left:42px;height:48px;background:var(--card);border-color:var(--line)}
+.result{border-radius:20px;overflow:hidden;background:var(--card);border:1px solid var(--line)}
+.band{display:flex;align-items:center;gap:12px;padding:16px;color:#fff}
+.band .ico{width:44px;height:44px;border-radius:14px;background:rgba(255,255,255,.18);display:grid;place-items:center;flex:none}
+.band.high{background:#B42318}.band.mid{background:#B25E00}.band.link{background:var(--accent)}.band.none{background:#1E7B45}
+.reasons{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.reasons li{display:flex;gap:10px}.reasons li::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;margin-top:7px;opacity:.7}
+.host{display:flex;align-items:center;gap:10px;background:var(--input);border-radius:12px;padding:10px 12px;font-family:ui-monospace,Menlo,monospace;font-size:14px;overflow-wrap:anywhere}
+.avatar{flex:none;width:44px;height:44px;border-radius:50%;color:#fff;display:grid;place-items:center;font-weight:700;font-size:17px}
+.badge{display:inline-block;min-width:20px;padding:1px 6px;border-radius:999px;background:var(--accent);color:#fff;font-size:12px;font-weight:600;text-align:center}
+.tag{padding:2px 6px;border-radius:6px;background:var(--bad-bg);color:var(--bad);font-size:11px;font-weight:700}
+.thread{background:var(--thread);border-top:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:8px}
+.bubble{align-self:flex-start;max-width:85%;background:var(--bubble);border-radius:16px 16px 16px 5px;padding:8px 12px;box-shadow:0 1px 1px rgba(0,0,0,.08);overflow-wrap:anywhere}
+.bubble .text{white-space:pre-wrap}
+.bubble .meta{display:flex;justify-content:flex-end;gap:4px;font-size:11px;color:var(--muted);margin-top:4px}
+.bubble .pic{width:210px;max-width:100%;min-height:90px;border-radius:11px;background:var(--media);display:grid;place-items:center;margin-bottom:6px;color:var(--muted);overflow:hidden}
+.bubble .pic img{display:block;max-width:100%;max-height:240px;object-fit:contain}
+.chart{display:flex;align-items:flex-end;gap:6px;height:128px;margin-top:14px;border-bottom:1px solid var(--line)}
+.chart .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;min-width:0}
+.chart .bar{width:100%;max-width:30px;border-radius:6px 6px 2px 2px;background:var(--bar-dim)}
+.chart .bar.top{background:var(--accent)}
+.chart .v{font-size:11px;color:var(--muted)}
+.axis{display:flex;gap:6px;margin-top:6px}.axis span{flex:1;text-align:center;font-size:11px;color:var(--muted);min-width:0;white-space:nowrap}
+.meter{height:8px;border-radius:99px;background:var(--divider);overflow:hidden}.meter i{display:block;height:100%;border-radius:99px;background:var(--accent)}
+.ring{position:relative;width:76px;height:76px;flex:none}.ring svg{display:block}.ring .mid{position:absolute;inset:0;display:grid;place-items:center}
+.sheet-wrap{position:fixed;inset:0;background:rgba(8,14,24,.5);display:flex;align-items:flex-end;justify-content:center;z-index:10}
+.sheet{width:100%;max-width:560px;background:var(--card);border-radius:24px 24px 0 0;padding:10px 20px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+.grab{align-self:center;width:40px;height:5px;border-radius:99px;background:var(--line)}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:12px;font-size:14px;z-index:20;max-width:90vw;text-align:center}
+.steps{margin:0;padding:0;list-style:none}
+.steps li{display:flex;gap:14px;padding:14px 16px;border-bottom:1px solid var(--divider)}.steps li:last-child{border-bottom:0}
+.num{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;background:var(--divider);color:var(--muted)}
+.num.now{background:var(--accent);color:#fff}.num.done{background:var(--ok-bg);color:var(--ok)}
+.skeleton{height:120px;border-radius:18px;background:var(--card);border:1px solid var(--line);opacity:.6}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"><div class="screen"><div class="skeleton"></div><div class="skeleton"></div></div></main>
+<nav id="nav" hidden aria-label="Asosiy bo‘limlar"></nav>
+<div id="overlay"></div>
+<script>
+"use strict";
+const tg = window.Telegram && window.Telegram.WebApp;
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+
+const T = {
+  uz: {
+    nav: ["Asosiy", "Tekshirish", "Tarix", "Hisobot", "Sozlamalar"],
+    hello: "Assalomu alaykum,", connected: "Ulangan", notConnected: "Ulanmagan",
+    full: "To‘liq himoya", active: "Himoya faol", off: "Himoya o‘chiq",
+    modesOn: (n) => n + " / 3 rejim yoqilgan",
+    noReply: "«Javob berish» ruxsati yo‘q", noDelete: "«Xabarlarni o‘chirish» ruxsati yo‘q", fix: "Tuzatish",
+    quick: "Shubhali havolani tekshirish…", paste: "Qo‘yish",
+    modes: "Himoya rejimlari",
+    auto: ["Avto o‘chirish", "APK va havolali xabarlarni o‘chiradi"],
+    warning: ["Chiquvchi ogohlantirish", "Siz yuborgan xavfli xabar ostiga izoh"],
+    history: ["O‘chirilgan xabarlar", "24 soat shifrlangan holda saqlanadi"],
+    historyRam: "24 soat saqlanadi (server qayta yonsa o‘chadi)",
+    last7: "So‘nggi 7 kun", more: "Batafsil", found: "Xavf topildi", deleted: "O‘chirildi", alerted: "Ogohlantirildi",
+    recent: "So‘nggi hodisalar", noEvents: "Hozircha xavf hodisasi yo‘q",
+    actions: {auto_deleted: "avtomatik o‘chirildi", alerted: "ogohlantirildi", outgoing_warning: "sizdan ketgan · izoh yozildi"},
+    cats: {apk: "APK", link: "Havola", text: "Matn"}, catsLong: {apk: "APK fayl", link: "Havola", text: "Firibgar ibora"},
+    confirmAuto: "APK va barcha havolali kiruvchi xabarlar avtomatik o‘chirilsinmi?",
+    confirmHistory: "Kiruvchi xabarlar 24 soat shifrlangan holda saqlansinmi? Faqat siz ko‘rasiz.",
+    confirmHistoryOff: "Tarix o‘chirilsinmi? Saqlangan nusxalar ham o‘chadi.",
+    yes: "Ha", cancel: "Bekor qilish",
+    checkTitle: "Tekshirish", checkSub: "Havola yoki xabar matnini qo‘ying — bot baholab beradi",
+    input: "Havola yoki matn", placeholder: "https://… yoki shubhali xabar", check: "Tekshirish", clear: "Tozalash",
+    resultHere: "Natija shu yerda chiqadi.<br>APK faylni (20 MB gacha) botning o‘ziga yuboring.",
+    privacy: "Sayt ochilmaydi, matn saqlanmaydi. Bu taxminiy baho, kafolat emas.",
+    levels: {high: ["Yuqori xavf", "Ochmang, hech narsa kiritmang"], mid: ["Shubhali", "Ehtiyot bo‘ling"],
+             link: ["Belgi topilmadi", "Bu kafolat emas"], none: ["Xavf belgisi yo‘q", "Havola yoki xavfli ibora topilmadi"]},
+    why: {high: "Nega xavfli?", mid: "Nimaga e’tibor berdik", link: "Natija", none: "Natija"},
+    noReason: "Ma’lum xavf belgisi topilmadi",
+    advice: {high: "Telegram kodi, parol va karta ma’lumotini hech qanday saytga kiritmang.",
+             mid: "Yuboruvchini boshqa yo‘l bilan tekshiring, keyin oching.",
+             link: "Saytda kod yoki parol so‘ralsa — to‘xtang.", none: "Notanish odam pul yoki kod so‘rasa, javob bermang."},
+    historyTitle: "Tarix", historySub: "Suhbatdoshlar o‘chirgan xabarlar", search: "Ism bo‘yicha qidirish",
+    all: "Hammasi", byBot: "Bot o‘chirganlar", bot: "bot", nothing: "Hech narsa topilmadi",
+    historyEmpty: "Hozircha o‘chirilgan xabar yo‘q.", historyOff: "Tarix o‘chiq. Yoqsangiz, suhbatdoshingiz o‘chirgan xabarlarni shu yerda ko‘rasiz.",
+    enable: "Yoqish", photo: "Rasm", sticker: "Stiker", media: {video: "Video", voice: "Ovozli xabar", audio: "Audio", document: "Hujjat", animation: "GIF", video_note: "Video xabar"},
+    deletedAt: "o‘chirildi", botDeleted: "bot o‘chirdi", lock: "Shifrlangan · 24 soatdan keyin o‘chadi · faqat sizga ko‘rinadi",
+    clearTitle: "Tarix tozalansinmi?", clearText: "Serverdagi barcha saqlangan nusxalar o‘chadi. Buni qaytarib bo‘lmaydi.", clearYes: "Ha, tozalash",
+    cleared: "Tarix tozalandi",
+    reportTitle: "Hisobot", reportSub: "Bot nimalarni to‘xtatdi", d7: "7 kun", d30: "30 kun", foundN: "ta xavf topildi",
+    autoDeleted: "Avto o‘chirildi", fromYou: "Sizdan ketgan", kinds: "Xavf turlari", topChats: "Ko‘p xavf kelgan chatlar",
+    sources: "Tekshiruv manbalari", phishing: "Fishing domenlari bazasi", vt: "VirusTotal (APK)", ready: "yangilangan",
+    stale: "yangilanish kechikkan", notReady: "yuklanmagan", vtOn: "ulangan", vtOff: "ulanmagan", reportPrivacy: "Hisobotda xabar matni va to‘liq havola saqlanmaydi.",
+    settingsTitle: "Sozlamalar", business: "Telegram Business", active2: "Faol", inactive: "Ulanmagan",
+    rights: "Telegram ruxsatlari", rDelete: ["Xabarlarni o‘chirish", "avto o‘chirish uchun"], rReply: ["Javob berish", "chiquvchi ogohlantirish uchun"],
+    rightsHow: "Telegram → Sozlamalar → Telegram Business → Chatbotlar → Qalqon. Kerakli ruxsatni yoqib, saqlang.",
+    rightsUnknown: "Ruxsatlarni hozir tekshirib bo‘lmadi.",
+    groups: "Guruhlarda havolalar", noGroups: "Siz admin bo‘lgan va bot qo‘shilgan guruh topilmadi.",
+    modesG: {all: "Hammasi", suspicious: "Shubhali", off: "Ochiq"},
+    explain: {all: "Ishonchli domenlardan boshqa barcha havolalar o‘chiriladi", suspicious: "Faqat xavfli deb topilgan havolalar o‘chiriladi", off: "Havolalar o‘chirilmaydi, APK baribir o‘chadi"},
+    addGroup: "Botni guruhga qo‘shish", trusted: (n) => "Ishonchli domenlar: " + n,
+    general: "Umumiy", weekly: ["Haftalik hisobot", "Har dushanba botga qisqa xulosa"], weeklyNeedsDb: "Tashqi baza ulanganda ishlaydi",
+    lang: "Til", help: "Yordam", tips: "Xavfsizlik maslahatlari", channel: "Qalqon kanali",
+    tipsList: ["Telegram login kodi va parolingizni hech kimga bermang.", "Tanimagan odam yuborgan APK’ni o‘rnatmang.", "Havola domenini tekshirmasdan kod kiritmang.", "Telegram’da ikki bosqichli tasdiqlashni yoqing."],
+    footer: "Qalqon · bot to‘liq antivirus emas",
+    welcome: "Qalqon’ga xush kelibsiz", welcomeSub: "Firibgar havola va zararli APK’lardan chatlaringizni himoya qilamiz. Boshlash uchun 3 qadam.",
+    steps: [["Kanalga obuna bo‘ling", "Yangiliklar va ogohlantirishlar"], ["Botni Business’ga ulang", "Sozlamalar → Telegram Business → Chatbotlar → Qalqon"], ["Ruxsatlarni bering", "«Xabarlarni o‘chirish» va «Javob berish»ni yoqing"]],
+    premium: "Telegram Business chatbotlari uchun Telegram Premium kerak. Guruh himoyasi Premiumsiz ham ishlaydi.",
+    recheck: "Ulandim — tekshirish", groupOnly: "Faqat guruhni himoya qilaman",
+    subTitle: "Kanalga obuna bo‘ling", subText: "Qalqon’dan foydalanish uchun kanalimizga a’zo bo‘ling, keyin «Tekshirish»ni bosing.",
+    subscribe: "Obuna bo‘lish", subCheck: "Obunani tekshirish", subUnavailable: "Obunani hozir tekshirib bo‘lmadi. Birozdan keyin qayta urinib ko‘ring.",
+    errAuth: "Ilovani Telegram’dagi bot orqali qayta oching.", errNet: "Server bilan bog‘lanib bo‘lmadi.", errRate: "Juda tez. Bir oz kuting.",
+    errNotConnected: "Avval botni Telegram Business’ga ulang.", errNoDb: "Bu funksiya tashqi baza ulanganda ishlaydi.",
+    errAdmin: "Bu guruhda admin emassiz.", retry: "Qayta urinish", saved: "Saqlandi", outside: "Ilovani Telegram’da @Qalqonn_bot orqali oching.",
+  },
+  ru: {
+    nav: ["Главная", "Проверка", "История", "Отчёт", "Настройки"],
+    hello: "Здравствуйте,", connected: "Подключено", notConnected: "Не подключено",
+    full: "Полная защита", active: "Защита активна", off: "Защита выключена",
+    modesOn: (n) => "Включено режимов: " + n + " из 3",
+    noReply: "Нет права «Отвечать»", noDelete: "Нет права «Удалять сообщения»", fix: "Исправить",
+    quick: "Проверить ссылку…", paste: "Вставить",
+    modes: "Режимы защиты",
+    auto: ["Автоудаление", "Удаляет APK и сообщения со ссылками"],
+    warning: ["Исходящие предупреждения", "Пометка под опасным сообщением от вас"],
+    history: ["Удалённые сообщения", "Хранятся 24 часа в зашифрованном виде"],
+    historyRam: "Хранятся 24 часа (сбрасываются при перезапуске)",
+    last7: "Последние 7 дней", more: "Подробнее", found: "Угроз найдено", deleted: "Удалено", alerted: "Предупреждений",
+    recent: "Последние события", noEvents: "Пока угроз не было",
+    actions: {auto_deleted: "удалено автоматически", alerted: "отправлено предупреждение", outgoing_warning: "от вас · добавлена пометка"},
+    cats: {apk: "APK", link: "Ссылка", text: "Текст"}, catsLong: {apk: "APK-файл", link: "Ссылка", text: "Мошенническая фраза"},
+    confirmAuto: "Автоматически удалять APK и все входящие сообщения со ссылками?",
+    confirmHistory: "Хранить входящие сообщения 24 часа в зашифрованном виде? Видите только вы.",
+    confirmHistoryOff: "Выключить историю? Сохранённые копии тоже удалятся.",
+    yes: "Да", cancel: "Отмена",
+    checkTitle: "Проверка", checkSub: "Вставьте ссылку или текст — бот оценит риск",
+    input: "Ссылка или текст", placeholder: "https://… или подозрительное сообщение", check: "Проверить", clear: "Очистить",
+    resultHere: "Здесь появится результат.<br>APK-файл (до 20 МБ) отправьте самому боту.",
+    privacy: "Сайт не открывается, текст не сохраняется. Это оценка, а не гарантия.",
+    levels: {high: ["Высокий риск", "Не открывайте и ничего не вводите"], mid: ["Подозрительно", "Будьте осторожны"],
+             link: ["Признаков нет", "Это не гарантия"], none: ["Угроз не найдено", "Ссылок и опасных фраз нет"]},
+    why: {high: "Почему опасно?", mid: "На что обратить внимание", link: "Результат", none: "Результат"},
+    noReason: "Известных признаков угрозы нет",
+    advice: {high: "Никогда не вводите код Telegram, пароль и данные карты на сайтах.",
+             mid: "Проверьте отправителя другим способом, прежде чем открывать.",
+             link: "Если сайт просит код или пароль — остановитесь.", none: "Если незнакомец просит деньги или код — не отвечайте."},
+    historyTitle: "История", historySub: "Сообщения, которые удалили собеседники", search: "Поиск по имени",
+    all: "Все", byBot: "Удалённые ботом", bot: "бот", nothing: "Ничего не найдено",
+    historyEmpty: "Удалённых сообщений пока нет.", historyOff: "История выключена. Включите — и здесь появятся сообщения, которые удалил собеседник.",
+    enable: "Включить", photo: "Фото", sticker: "Стикер", media: {video: "Видео", voice: "Голосовое", audio: "Аудио", document: "Документ", animation: "GIF", video_note: "Видеосообщение"},
+    deletedAt: "удалено", botDeleted: "удалил бот", lock: "Зашифровано · удаляется через 24 часа · видно только вам",
+    clearTitle: "Очистить историю?", clearText: "Все сохранённые копии на сервере будут удалены. Это нельзя отменить.", clearYes: "Да, очистить",
+    cleared: "История очищена",
+    reportTitle: "Отчёт", reportSub: "Что остановил бот", d7: "7 дней", d30: "30 дней", foundN: "угроз найдено",
+    autoDeleted: "Автоудалено", fromYou: "От вас", kinds: "Типы угроз", topChats: "Чаты с наибольшим числом угроз",
+    sources: "Источники проверки", phishing: "База фишинговых доменов", vt: "VirusTotal (APK)", ready: "обновлена",
+    stale: "обновление задерживается", notReady: "не загружена", vtOn: "подключён", vtOff: "не подключён", reportPrivacy: "В отчёте не хранятся тексты сообщений и полные ссылки.",
+    settingsTitle: "Настройки", business: "Telegram Business", active2: "Активно", inactive: "Не подключено",
+    rights: "Права в Telegram", rDelete: ["Удалять сообщения", "для автоудаления"], rReply: ["Отвечать", "для исходящих предупреждений"],
+    rightsHow: "Telegram → Настройки → Telegram Business → Чат-боты → Qalqon. Включите нужное право и сохраните.",
+    rightsUnknown: "Сейчас не удалось проверить права.",
+    groups: "Ссылки в группах", noGroups: "Не найдено групп, где вы админ и куда добавлен бот.",
+    modesG: {all: "Все", suspicious: "Опасные", off: "Не удалять"},
+    explain: {all: "Удаляются все ссылки, кроме доверенных доменов", suspicious: "Удаляются только опасные ссылки", off: "Ссылки не удаляются, APK удаляются всегда"},
+    addGroup: "Добавить бота в группу", trusted: (n) => "Доверенные домены: " + n,
+    general: "Общие", weekly: ["Еженедельный отчёт", "Каждый понедельник — сводка в боте"], weeklyNeedsDb: "Работает при подключённой базе данных",
+    lang: "Язык", help: "Помощь", tips: "Советы по безопасности", channel: "Канал Qalqon",
+    tipsList: ["Никому не сообщайте код входа и пароль Telegram.", "Не устанавливайте APK от незнакомцев.", "Не вводите коды по непроверенным ссылкам.", "Включите двухэтапную аутентификацию в Telegram."],
+    footer: "Qalqon · бот не является полноценным антивирусом",
+    welcome: "Добро пожаловать в Qalqon", welcomeSub: "Защищаем ваши чаты от мошеннических ссылок и вредоносных APK. Всего 3 шага.",
+    steps: [["Подпишитесь на канал", "Новости и предупреждения"], ["Подключите бота к Business", "Настройки → Telegram Business → Чат-боты → Qalqon"], ["Выдайте права", "Включите «Удалять сообщения» и «Отвечать»"]],
+    premium: "Чат-боты Telegram Business доступны с Telegram Premium. Защита групп работает и без Premium.",
+    recheck: "Подключил — проверить", groupOnly: "Защищать только группу",
+    subTitle: "Подпишитесь на канал", subText: "Чтобы пользоваться Qalqon, вступите в наш канал и нажмите «Проверить».",
+    subscribe: "Подписаться", subCheck: "Проверить подписку", subUnavailable: "Сейчас не удалось проверить подписку. Попробуйте чуть позже.",
+    errAuth: "Откройте приложение заново через бота в Telegram.", errNet: "Нет связи с сервером.", errRate: "Слишком часто. Подождите немного.",
+    errNotConnected: "Сначала подключите бота к Telegram Business.", errNoDb: "Функция работает при подключённой базе данных.",
+    errAdmin: "Вы не администратор этой группы.", retry: "Повторить", saved: "Сохранено", outside: "Откройте приложение в Telegram через @Qalqonn_bot.",
+  },
+};
+
+const ICON = {
+  home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  chart: '<path d="M5 20V11M12 20V5M19 20v-6"/>',
+  sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  shield: '<path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  msg: '<path d="M4 5h16v11H8l-4 4V5z"/><path d="M12 8v3M12 13.5v.01"/>',
+  alert: '<path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5M12 18v.01"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  check: '<path d="M5 12l5 5 9-10"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', chev: '<path d="M9 6l6 6-6 6"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>', image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/>',
+  users: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 4a3 3 0 0 1 0 6M21 20c0-2.6-1.6-4.8-4-5.6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', out: '<path d="M7 17L17 7M9 7h8v8"/>',
+};
+const svg = (name, size = 20, width = 2) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
+
+const S = { lang: "uz", tab: "home", state: null, history: null, historyQuery: "", historyTab: "all", openChat: null,
+            report: {}, period: 7, groups: null, scanText: "", scanResult: null, busy: false, showTips: false };
+const t = () => T[S.lang] || T.uz;
+const mediaUrls = [];
+
+function applyTheme() {
+  const dark = tg && tg.colorScheme === "dark";
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  if (tg) { try { tg.setHeaderColor(dark ? "#0F1621" : "#F4F6F9"); tg.setBackgroundColor(dark ? "#0F1621" : "#F4F6F9"); } catch (e) {} }
+}
+function haptic(kind) { try { tg && tg.HapticFeedback && (kind === "ok" ? tg.HapticFeedback.notificationOccurred("success") : tg.HapticFeedback.selectionChanged()); } catch (e) {} }
+
+class ApiError extends Error { constructor(code, status, extra) { super(code); this.code = code; this.status = status; this.extra = extra || {}; } }
+async function api(path, method = "GET", body) {
+  if (!tg || !tg.initData) throw new ApiError("outside", 0);
+  let res;
+  try {
+    res = await fetch("/app/api/" + path, { method, cache: "no-store",
+      headers: Object.assign({ "X-Telegram-Init-Data": tg.initData }, body ? { "Content-Type": "application/json" } : {}),
+      body: body ? JSON.stringify(body) : undefined });
+  } catch (e) { throw new ApiError("net", 0); }
+  let data = {};
+  try { data = await res.json(); } catch (e) {}
+  if (!res.ok) throw new ApiError(data.error || "net", res.status, data);
+  return data;
+}
+function errorText(e) {
+  const m = t();
+  return ({ auth: m.errAuth, rate: m.errRate, not_connected: e.extra && e.extra.message === "database" ? m.errNoDb : m.errNotConnected,
+            not_admin: m.errAdmin, outside: m.outside })[e.code] || m.errNet;
+}
+function toast(text) {
+  const el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); el.textContent = text;
+  document.body.appendChild(el); setTimeout(() => el.remove(), 2600);
+}
+function confirmSheet({ title, text, yes, danger, icon }) {
+  return new Promise((resolve) => {
+    const m = t();
+    $("overlay").innerHTML = `<div class="sheet-wrap" data-close="1"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <span class="grab"></span>
+      ${icon ? `<span class="icon ${danger ? "bad" : ""}" style="align-self:center;width:56px;height:56px;border-radius:18px">${svg(icon, 26)}</span>` : ""}
+      <h2 id="sheet-title" style="margin:0;text-align:center;font-size:20px;font-weight:700;text-transform:none;letter-spacing:0;color:var(--ink)">${esc(title)}</h2>
+      ${text ? `<p class="center muted" style="margin:0;line-height:1.45">${esc(text)}</p>` : ""}
+      <button class="btn ${danger ? "danger" : ""}" data-yes="1">${esc(yes || m.yes)}</button>
+      <button class="btn ghost" data-close="1">${esc(m.cancel)}</button></div></div>`;
+    const wrap = $("overlay").firstElementChild;
+    const done = (v) => { $("overlay").innerHTML = ""; resolve(v); };
+    wrap.addEventListener("click", (ev) => {
+      if (ev.target.closest("[data-yes]")) return done(true);
+      if (ev.target === wrap || ev.target.closest("button[data-close]")) return done(false);
+    });
+    wrap.querySelector("[data-yes]").focus();
+  });
+}
+
+/* ---------- screens ---------- */
+function header(title, sub, extra = "") {
+  return `<header style="padding-top:4px;display:flex;align-items:flex-end;gap:12px"><div class="grow"><h1>${esc(title)}</h1>${sub ? `<p class="sub">${esc(sub)}</p>` : ""}</div>${extra}</header>`;
+}
+function modeRow(key, on, title, info, icon, disabled) {
+  return `<button class="row" role="switch" aria-checked="${on}" ${disabled ? 'aria-disabled="true"' : ""} data-setting="${key}">
+    <span class="icon ${on ? "" : "off"}">${svg(icon)}</span>
+    <span class="grow"><span class="title">${esc(title)}</span><span class="info">${esc(info)}</span></span>
+    <span class="switch"></span></button>`;
+}
+// Own month/weekday names: many in-app browsers ship without Uzbek locale data.
+const MONTHS = { uz: ["yan", "fev", "mar", "apr", "may", "iyun", "iyul", "avg", "sen", "okt", "noy", "dek"],
+                 ru: ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"] };
+const WEEKDAYS = { uz: ["Ya", "Du", "Se", "Ch", "Pa", "Ju", "Sh"], ru: ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"] };
+const pad2 = (n) => String(n).padStart(2, "0");
+function timeText(epoch) {
+  if (!epoch) return "";
+  const d = new Date(epoch * 1000), now = new Date();
+  if (d.toDateString() === now.toDateString()) return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  return d.getDate() + (S.lang === "uz" ? "-" : " ") + MONTHS[S.lang][d.getMonth()];
+}
+
+function renderHome() {
+  const m = t(), st = S.state, set = st.settings;
+  const active = ["auto", "warning", "history"].filter((k) => set[k]).length;
+  const circ = 2 * Math.PI * 32, dash = (circ * Math.max(active, 0.05) / 3).toFixed(1) + " " + circ.toFixed(1);
+  const ring = active === 0 ? "var(--bad)" : active === 3 ? "var(--ok)" : "var(--accent)";
+  const problems = [];
+  if (st.connected && st.rights_checked) {
+    if (set.auto && !st.rights.delete) problems.push(m.noDelete);
+    if (set.warning && !st.rights.reply) problems.push(m.noReply);
+  }
+  const stats = st.stats;
+  const recent = (st.recent || []).map((ev) => `<div class="row">
+      <span class="icon ${ev.category === "apk" ? "bad" : "warn"}">${ev.category === "apk" ? "APK" : svg(ev.category === "link" ? "link" : "msg", 18)}</span>
+      <span class="grow"><span class="title">${esc(ev.label)}</span><span class="info">${esc(m.cats[ev.category])} · ${esc(m.actions[ev.action] || ev.action)}</span></span>
+      <span class="small muted">${esc(timeText(ev.at))}</span></div>`).join("");
+  return `<div class="screen">
+    <header style="display:flex;align-items:center;gap:10px;padding-top:4px">
+      <span style="width:36px;height:36px;border-radius:11px;background:var(--accent);color:#fff;display:grid;place-items:center">${svg("shield")}</span>
+      <div class="grow"><div class="small muted">${esc(m.hello)}</div><div style="font-size:17px;font-weight:700">${esc(st.first_name || "")}</div></div>
+      <span class="pill ${st.connected ? "ok" : "bad"}"><span class="dot"></span>${esc(st.connected ? m.connected : m.notConnected)}</span>
+    </header>
+    <section class="card pad" style="border-radius:22px;display:flex;flex-direction:column;gap:16px">
+      <div style="display:flex;align-items:center;gap:16px">
+        <div class="ring"><svg width="76" height="76" viewBox="0 0 76 76" role="img" aria-label="${esc(m.modesOn(active))}">
+          <circle cx="38" cy="38" r="32" fill="none" style="stroke:var(--divider)" stroke-width="7"/>
+          <circle cx="38" cy="38" r="32" fill="none" style="stroke:${ring}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${dash}" transform="rotate(-90 38 38)"/></svg>
+          <span class="mid" style="color:${ring}">${svg("shield", 26)}</span></div>
+        <div class="grow"><div style="font-size:22px;font-weight:700;letter-spacing:-.4px">${esc(active === 0 ? m.off : active === 3 ? m.full : m.active)}</div>
+          <div class="muted" style="font-size:14px;margin-top:3px">${esc(m.modesOn(active))}</div></div>
+      </div>
+      ${problems.map((p) => `<button class="notice warn" data-go="settings" style="border:0;width:100%;text-align:left;align-items:center">${svg("alert", 18)}<span class="grow">${esc(p)}</span><b>${esc(m.fix)}</b></button>`).join("")}
+    </section>
+    <button class="card" data-go="check" style="display:flex;align-items:center;gap:12px;padding:0 14px;min-height:54px;color:var(--muted);width:100%;text-align:left">
+      ${svg("search")}<span class="grow">${esc(m.quick)}</span><span class="chip">${esc(m.check)}</span></button>
+    <section class="section"><h2>${esc(m.modes)}</h2><div class="card">
+      ${modeRow("auto", set.auto, m.auto[0], m.auto[1], "trash")}
+      ${modeRow("warning", set.warning, m.warning[0], m.warning[1], "msg")}
+      ${modeRow("history", set.history, m.history[0], st.history_durable ? m.history[1] : m.historyRam, "clock")}
+    </div></section>
+    ${stats ? `<section class="section"><div style="display:flex;align-items:center;margin:0 4px"><h2 style="margin:0">${esc(m.last7)}</h2>
+        <button class="btn link" data-go="report" style="margin-left:auto;min-height:32px;padding:0;font-size:14px">${esc(m.more)}</button></div>
+      <div class="stats"><div class="stat"><b>${stats.total}</b><span>${esc(m.found)}</span></div>
+        <div class="stat"><b>${stats.deleted}</b><span>${esc(m.deleted)}</span></div>
+        <div class="stat"><b>${stats.alerted}</b><span>${esc(m.alerted)}</span></div></div></section>` : ""}
+    <section class="section"><h2>${esc(m.recent)}</h2>
+      ${recent ? `<div class="card">${recent}</div>` : `<div class="empty">${esc(m.noEvents)}</div>`}</section>
+  </div>`;
+}
+
+function renderCheck() {
+  const m = t(), r = S.scanResult;
+  let result = `<div class="empty">${m.resultHere}</div>`;
+  if (r) {
+    const [level, hint] = m.levels[r.level];
+    const reasons = r.reasons.length ? r.reasons : [m.noReason];
+    result = `<section class="result" aria-live="polite">
+      <div class="band ${r.level}"><span class="ico">${svg(r.level === "high" || r.level === "mid" ? "alert" : "shield", 24)}</span>
+        <div class="grow"><div style="font-size:19px;font-weight:700">${esc(level)}</div><div style="font-size:13px;opacity:.92">${esc(hint)}</div></div>
+        <div style="text-align:right"><div style="font-size:24px;font-weight:700">${r.score}</div><div style="font-size:11px;opacity:.92">/ 100</div></div></div>
+      <div class="pad" style="display:flex;flex-direction:column;gap:12px">
+        ${r.hosts.map((h) => `<div class="host">${svg("link", 18)}<span>${esc(h)}</span></div>`).join("")}
+        <div><div class="small muted" style="font-weight:600;margin-bottom:8px">${esc(m.why[r.level])}</div>
+          <ul class="reasons">${reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
+        <div class="notice ${r.level === "high" ? "bad" : r.level === "mid" ? "warn" : "info"}">${esc(m.advice[r.level])}</div>
+      </div></section>`;
+  }
+  return `<div class="screen">${header(m.checkTitle, m.checkSub)}
+    <section class="card pad" style="border-radius:20px;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;align-items:center"><label for="scan" class="small muted" style="font-weight:600">${esc(m.input)}</label>
+        <button class="chip" data-act="paste" style="margin-left:auto">${esc(m.paste)}</button></div>
+      <textarea id="scan" rows="4" maxlength="4096" placeholder="${esc(m.placeholder)}">${esc(S.scanText)}</textarea>
+      <div style="display:flex;gap:8px"><button class="btn" data-act="scan" style="flex:1" ${S.busy ? "disabled" : ""}>${esc(m.check)}</button>
+        <button class="btn ghost" data-act="scan-clear" aria-label="${esc(m.clear)}" style="width:50px;padding:0">${svg("x")}</button></div>
+    </section>
+    ${result}
+    <p class="small muted" style="margin:0 4px;display:flex;gap:8px">${svg("lock", 16)}<span>${esc(m.privacy)}</span></p></div>`;
+}
+
+const AVATAR = ["#2F6FDB", "#0F766E", "#7C3AED", "#B45309", "#BE185D", "#4B5563"];
+function renderHistory() {
+  const m = t(), h = S.history;
+  const top = header(m.historyTitle, m.historySub, h && h.enabled ? `<button class="card" data-act="clear-history" aria-label="${esc(m.clearTitle)}" style="width:44px;height:44px;border-radius:14px;display:grid;place-items:center;color:var(--bad)">${svg("trash")}</button>` : "");
+  if (!h) return `<div class="screen">${top}<div class="skeleton"></div></div>`;
+  if (!h.enabled) return `<div class="screen">${top}<div class="empty" style="display:flex;flex-direction:column;gap:14px;align-items:center">
+      <span class="icon" style="width:56px;height:56px;border-radius:18px">${svg("clock", 26)}</span><span>${esc(m.historyOff)}</span>
+      <button class="btn" data-setting-on="history" style="min-width:160px">${esc(m.enable)}</button></div></div>`;
+  const q = S.historyQuery.trim().toLowerCase();
+  const chats = h.chats.filter((c) => (S.historyTab === "all" || c.auto) && (!q || c.name.toLowerCase().includes(q)));
+  const list = chats.map((c, i) => {
+    const open = S.openChat === c.id, lastMsg = c.messages[c.messages.length - 1] || {};
+    const preview = lastMsg.text || (lastMsg.kind ? (lastMsg.kind === "photo" ? m.photo : lastMsg.kind === "sticker" ? m.sticker : (m.media[lastMsg.kind] || lastMsg.kind)) : "");
+    const bubbles = open ? `<div class="thread">${c.messages.map((msg) => {
+      const label = msg.kind === "photo" ? m.photo : msg.kind === "sticker" ? m.sticker : (m.media[msg.kind] || "");
+      const pic = msg.preview ? `<div class="pic" data-preview="${esc(msg.preview)}" data-label="${esc(label)}">${svg("image", 28, 1.8)}</div>`
+        : (msg.kind && !msg.text ? `<div class="small muted">${esc(msg.emoji ? msg.emoji + " " : "")}${esc(label)}</div>` : "");
+      return `<div class="bubble">${pic}${msg.text ? `<div class="text">${esc(msg.text)}</div>` : ""}
+        <div class="meta">${svg("trash", 12, 2.2)}${esc(msg.automatic ? m.botDeleted : m.deletedAt)} · ${esc(timeText(msg.deleted || msg.sent))}</div></div>`;
+    }).join("")}</div>` : "";
+    return `<div class="card"><button class="row" data-chat="${esc(c.id)}" aria-expanded="${open}" style="min-height:66px">
+      <span class="avatar" style="background:${AVATAR[i % AVATAR.length]}">${esc((c.name.replace(/^@/, "")[0] || "?").toUpperCase())}</span>
+      <span class="grow"><span class="title" style="display:flex;gap:6px;align-items:center">${esc(c.name)}${c.auto ? `<span class="tag">${esc(m.bot)}</span>` : ""}</span>
+        <span class="info" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(preview)}</span></span>
+      <span style="text-align:right;flex:none"><span class="small muted" style="display:block">${esc(timeText(c.last))}</span><span class="badge" style="margin-top:5px">${c.messages.length}</span></span>
+    </button>${bubbles}</div>`;
+  }).join("");
+  return `<div class="screen">${top}
+    <div style="position:relative"><label for="hq" class="sr">${esc(m.search)}</label>
+      <span style="position:absolute;left:14px;top:14px;color:var(--muted)">${svg("search", 18)}</span>
+      <input id="hq" type="search" placeholder="${esc(m.search)}" value="${esc(S.historyQuery)}"></div>
+    <div class="seg" role="tablist"><button role="tab" aria-selected="${S.historyTab === "all"}" data-htab="all">${esc(m.all)}</button>
+      <button role="tab" aria-selected="${S.historyTab === "auto"}" data-htab="auto">${esc(m.byBot)}</button></div>
+    <div id="chat-list" style="display:flex;flex-direction:column;gap:8px">${list || `<div class="empty">${esc(h.chats.length ? m.nothing : m.historyEmpty)}</div>`}</div>
+    <p class="small muted" style="margin:0 4px;display:flex;gap:8px">${svg("lock", 16)}<span>${esc(m.lock)}</span></p></div>`;
+}
+
+function renderReport() {
+  const m = t(), r = S.report[S.period];
+  const seg = `<div class="seg" role="tablist" style="flex:none"><button role="tab" aria-selected="${S.period === 7}" data-period="7">${esc(m.d7)}</button><button role="tab" aria-selected="${S.period === 30}" data-period="30">${esc(m.d30)}</button></div>`;
+  if (!r) return `<div class="screen">${header(m.reportTitle, m.reportSub, seg)}<div class="skeleton"></div></div>`;
+  const max = Math.max(1, ...r.counts);
+  const labels = r.counts.map((_, i) => {
+    const d = new Date((r.first_day + i * 86400 + 5 * 3600) * 1000);  // Tashkent calendar day
+    if (r.days === 7) return WEEKDAYS[S.lang][d.getUTCDay()];
+    return (i % 7 === 0 || i === r.days - 1) ? d.getUTCDate() + (S.lang === "uz" ? "-" : " ") + MONTHS[S.lang][d.getUTCMonth()] : "";
+  });
+  const bars = r.counts.map((v) => `<div class="col">${r.days === 7 ? `<span class="v">${v}</span>` : ""}<span class="bar ${v === max && v > 0 ? "top" : ""}" style="height:${Math.max(3, Math.round(v / max * 96))}px"></span></div>`).join("");
+  const kmax = Math.max(1, ...r.categories.map((c) => c.count));
+  const src = r.sources, ph = src.phishing;
+  return `<div class="screen">${header(m.reportTitle, m.reportSub, seg)}
+    <section class="card pad" style="border-radius:20px">
+      <div style="display:flex;align-items:baseline;gap:8px"><span style="font-size:36px;font-weight:700;letter-spacing:-1px">${r.total}</span><span class="muted" style="font-size:14px">${esc(m.foundN)}</span></div>
+      <div class="chart" role="img" aria-label="${esc(r.counts.join(", "))}" style="gap:${r.days === 7 ? 8 : 2}px">${bars}</div>
+      <div class="axis" style="gap:${r.days === 7 ? 8 : 2}px">${labels.map((l) => `<span>${esc(l)}</span>`).join("")}</div></section>
+    <div class="stats"><div class="stat"><b>${r.deleted}</b><span>${esc(m.autoDeleted)}</span></div><div class="stat"><b>${r.alerted}</b><span>${esc(m.alerted)}</span></div><div class="stat"><b>${r.outgoing}</b><span>${esc(m.fromYou)}</span></div></div>
+    ${r.categories.length ? `<section class="section"><h2>${esc(m.kinds)}</h2><div class="card pad" style="display:flex;flex-direction:column;gap:14px">
+      ${r.categories.map((c) => `<div><div style="display:flex;font-size:14px;margin-bottom:6px"><b style="font-weight:600">${esc(m.catsLong[c.key])}</b><span class="muted" style="margin-left:auto">${c.count}</span></div>
+        <div class="meter"><i style="width:${Math.round(c.count / kmax * 100)}%"></i></div></div>`).join("")}</div></section>` : ""}
+    ${r.chats.length ? `<section class="section"><h2>${esc(m.topChats)}</h2><div class="card">${r.chats.map((c, i) => `<div class="row" style="min-height:48px"><span class="muted" style="width:22px;font-weight:700">${i + 1}</span><span class="grow">${esc(c.name)}</span><b>${c.count}</b></div>`).join("")}</div></section>` : ""}
+    <section class="section"><h2>${esc(m.sources)}</h2><div class="card">
+      <div class="row" style="min-height:48px"><span class="dot" style="color:${ph.ready ? (ph.stale ? "var(--warn)" : "var(--ok)") : "var(--muted)"}"></span><span class="grow" style="font-weight:600;font-size:14px">${esc(m.phishing)}</span>
+        <span class="small" style="color:${ph.ready ? "var(--ok)" : "var(--muted)"}">${esc(ph.ready ? (ph.stale ? m.stale : m.ready) + " · " + ph.domains.toLocaleString("ru-RU") : m.notReady)}</span></div>
+      <div class="row" style="min-height:48px"><span class="dot" style="color:${src.virustotal ? "var(--ok)" : "var(--muted)"}"></span><span class="grow" style="font-weight:600;font-size:14px">${esc(m.vt)}</span>
+        <span class="small muted">${esc(src.virustotal ? m.vtOn : m.vtOff)}</span></div></div>
+      <p class="small muted" style="margin:0 4px">${esc(m.reportPrivacy)}</p></section></div>`;
+}
+
+function rightRow(ok, title, info) {
+  return `<div class="row"><span class="icon ${ok ? "" : "warn"}" style="width:28px;height:28px;border-radius:50%;${ok ? "background:var(--ok-bg);color:var(--ok)" : ""}">${svg(ok ? "check" : "x", 15, 2.6)}</span>
+    <span class="grow"><span style="display:block;font-size:15px">${esc(title)}</span><span class="info" style="font-size:12px">${esc(info)}</span></span></div>`;
+}
+function renderSettings() {
+  const m = t(), st = S.state, set = st.settings;
+  const missing = st.connected && st.rights_checked && (!st.rights.delete || !st.rights.reply);
+  const groups = S.groups == null ? `<div class="pad muted small">…</div>` : S.groups.length ? S.groups.map((g) => `<div style="padding:12px 14px;border-bottom:1px solid var(--divider);display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;align-items:center;gap:10px"><span class="icon" style="width:34px;height:34px;border-radius:10px">${svg("users", 18)}</span>
+        <span class="grow"><span class="title">${esc(g.title)}</span>${g.trusted.length ? `<span class="info" style="font-size:12px">${esc(m.trusted(g.trusted.length))}</span>` : ""}</span></div>
+      <div class="seg" role="radiogroup" aria-label="${esc(g.title)}">${["all", "suspicious", "off"].map((k) => `<button role="radio" aria-checked="${g.mode === k}" data-group="${g.chat_id}" data-mode="${k}">${esc(m.modesG[k])}</button>`).join("")}</div>
+      <div class="small muted">${esc(m.explain[g.mode])}</div></div>`).join("") : `<div class="pad small muted">${esc(m.noGroups)}</div>`;
+  const addGroup = st.bot_username ? `<a class="row" href="https://t.me/${esc(st.bot_username)}?startgroup=qalqon" data-tg-link="1" style="text-decoration:none;color:var(--accent-text);font-weight:600">${svg("plus", 18, 2.2)}<span class="grow">${esc(m.addGroup)}</span></a>` : "";
+  const weeklyRow = set.weekly === null
+    ? `<div class="row" aria-disabled="true"><span class="grow"><span style="display:block;font-size:15px">${esc(m.weekly[0])}</span><span class="info" style="font-size:12px">${esc(m.weeklyNeedsDb)}</span></span></div>`
+    : `<button class="row" role="switch" aria-checked="${set.weekly}" data-setting="weekly"><span class="grow"><span style="display:block;font-size:15px">${esc(m.weekly[0])}</span><span class="info" style="font-size:12px">${esc(m.weekly[1])}</span></span><span class="switch"></span></button>`;
+  return `<div class="screen">${header(m.settingsTitle, "")}
+    <section class="card pad" style="border-radius:20px;display:flex;align-items:center;gap:12px">
+      <span class="avatar" style="width:52px;height:52px;background:var(--accent);font-size:20px">${esc((st.first_name || "Q")[0].toUpperCase())}</span>
+      <div class="grow"><div style="font-size:17px;font-weight:700">${esc(st.first_name || "")}</div><div class="small muted">${esc(m.business)}</div></div>
+      <span class="pill ${st.connected ? "ok" : "bad"}" style="font-size:12px">${esc(st.connected ? m.active2 : m.inactive)}</span></section>
+    ${st.connected ? `<section class="section"><h2>${esc(m.rights)}</h2><div class="card">
+      ${st.rights_checked ? rightRow(st.rights.delete, m.rDelete[0], m.rDelete[1]) + rightRow(st.rights.reply, m.rReply[0], m.rReply[1]) : `<div class="pad small muted">${esc(m.rightsUnknown)}</div>`}
+      ${missing ? `<div class="notice warn" style="border-radius:0">${svg("info", 18)}<span>${esc(m.rightsHow)}</span></div>` : ""}</div></section>` : ""}
+    <section class="section"><h2>${esc(m.groups)}</h2><div class="card">${groups}${addGroup}</div></section>
+    <section class="section"><h2>${esc(m.general)}</h2><div class="card">${weeklyRow}
+      <div class="row"><span class="grow" style="font-size:15px">${esc(m.lang)}</span>
+        <div class="seg" role="radiogroup" aria-label="${esc(m.lang)}" style="flex:none"><button role="radio" aria-checked="${S.lang === "uz"}" data-lang="uz">O‘zbekcha</button><button role="radio" aria-checked="${S.lang === "ru"}" data-lang="ru">Русский</button></div></div></div></section>
+    <section class="section"><h2>${esc(m.help)}</h2><div class="card">
+      <button class="row" data-act="tips" aria-expanded="${S.showTips}"><span class="grow" style="font-size:15px">${esc(m.tips)}</span>${svg("chev", 16)}</button>
+      ${S.showTips ? `<ul class="reasons pad" style="border-bottom:1px solid var(--divider)">${m.tipsList.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      <a class="row" href="${esc(st.channel || "https://t.me/qalqon_ai1")}" data-tg-link="1" style="text-decoration:none;color:var(--ink)"><span class="grow" style="font-size:15px">${esc(m.channel)}</span>${svg("out", 16)}</a></div>
+      <p class="center small muted" style="margin:6px 4px 0">${esc(m.footer)}</p></section></div>`;
+}
+
+function renderOnboarding() {
+  const m = t(), st = S.state;
+  const status = ["done", "now", "todo"];
+  return `<div class="screen" style="gap:22px;padding-top:16px">
+    <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px">
+      <span style="width:88px;height:88px;border-radius:28px;background:var(--accent);color:#fff;display:grid;place-items:center">${svg("shield", 46, 1.8)}</span>
+      <h1>${esc(m.welcome)}</h1><p class="muted" style="margin:0;max-width:320px;line-height:1.5">${esc(m.welcomeSub)}</p></div>
+    <ol class="steps card">${m.steps.map(([title, text], i) => `<li><span class="num ${status[i]}">${status[i] === "done" ? svg("check", 16, 2.8) : i + 1}</span>
+      <span class="grow"><span class="title">${esc(title)}</span><span class="info" style="line-height:1.45">${esc(text)}</span></span></li>`).join("")}</ol>
+    <div class="notice info">${svg("info", 18)}<span>${esc(m.premium)}</span></div>
+    <button class="btn" data-act="recheck">${esc(m.recheck)}</button>
+    <button class="btn link" data-act="skip-onboarding">${esc(m.groupOnly)}</button></div>`;
+}
+
+function renderSubscribe() {
+  const m = t(), st = S.state;
+  return `<div class="screen" style="gap:20px;padding-top:40px;text-align:center;align-items:center">
+    <span style="width:88px;height:88px;border-radius:28px;background:var(--accent);color:#fff;display:grid;place-items:center">${svg("shield", 46, 1.8)}</span>
+    <h1>${esc(m.subTitle)}</h1>
+    <p class="muted" style="margin:0;max-width:320px;line-height:1.5">${esc(st.subscription === "unavailable" ? m.subUnavailable : m.subText)}</p>
+    <a class="btn" href="${esc(st.channel)}" data-tg-link="1" style="width:100%">${esc(m.subscribe)}</a>
+    <button class="btn ghost" data-act="recheck" style="width:100%">${esc(m.subCheck)}</button></div>`;
+}
+
+function renderError(e) {
+  return `<div class="screen" style="padding-top:60px;text-align:center;align-items:center;gap:16px">
+    <span class="icon bad" style="width:64px;height:64px;border-radius:20px">${svg("alert", 28)}</span>
+    <p style="margin:0;font-size:16px">${esc(errorText(e))}</p>
+    ${e.code !== "outside" && e.code !== "auth" ? `<button class="btn" data-act="recheck" style="min-width:180px">${esc(t().retry)}</button>` : ""}</div>`;
+}
+
+/* ---------- render & data ---------- */
+let skipOnboarding = false;
+function renderNav() {
+  const nav = $("nav"), m = t();
+  const tabs = [["home", "home"], ["check", "search"], ["history", "clock"], ["report", "chart"], ["settings", "sliders"]];
+  nav.innerHTML = tabs.map(([id, icon], i) => `<button data-tab="${id}" ${S.tab === id ? 'aria-current="page"' : ""}>${svg(icon, 22)}${esc(m.nav[i])}</button>`).join("");
+}
+function render() {
+  document.documentElement.lang = S.lang;
+  const st = S.state;
+  let html, nav = false;
+  if (!st) html = `<div class="screen"><div class="skeleton"></div><div class="skeleton"></div></div>`;
+  else if (st.subscription !== "member") html = renderSubscribe();
+  else if (!st.connected && !skipOnboarding && S.tab === "home") { html = renderOnboarding(); }
+  else {
+    nav = true;
+    html = { home: renderHome, check: renderCheck, history: renderHistory, report: renderReport, settings: renderSettings }[S.tab]();
+  }
+  for (const u of mediaUrls.splice(0)) URL.revokeObjectURL(u);
+  $("app").innerHTML = html;
+  $("nav").hidden = !nav;
+  if (nav) renderNav();
+  if (S.tab === "history") loadPreviews();
+}
+
+async function loadState() {
+  S.state = await api("state");
+  if (S.state.lang && T[S.state.lang]) S.lang = S.state.lang;
+}
+async function loadTab() {
+  try {
+    if (S.tab === "history" && !S.history) { S.history = await api("history"); render(); }
+    if (S.tab === "report" && !S.report[S.period]) { S.report[S.period] = await api("report?days=" + S.period); render(); }
+    if (S.tab === "settings" && S.groups == null) { S.groups = (await api("groups")).groups; render(); }
+  } catch (e) { if (e.code === "subscribe") { await refresh(); } else toast(errorText(e)); }
+}
+async function refresh() {
+  try { await loadState(); render(); loadTab(); }
+  catch (e) { $("nav").hidden = true; $("app").innerHTML = renderError(e); }
+}
+async function loadPreviews() {
+  for (const el of document.querySelectorAll("[data-preview]")) {
+    const token = el.dataset.preview; el.removeAttribute("data-preview");
+    try {
+      const res = await fetch("/app/api/media/" + encodeURIComponent(token), { cache: "no-store", headers: { "X-Telegram-Init-Data": tg.initData } });
+      if (!res.ok) continue;
+      const url = URL.createObjectURL(await res.blob()); mediaUrls.push(url);
+      const img = new Image(); img.alt = el.dataset.label || ""; img.src = url;
+      img.onload = () => { if (el.isConnected) el.replaceChildren(img); };
+    } catch (e) {}
+  }
+}
+
+async function setSetting(key, enabled) {
+  const m = t();
+  if (enabled && key === "auto" && !(await confirmSheet({ title: m.auto[0], text: m.confirmAuto, icon: "trash" }))) return;
+  if (enabled && key === "history" && !(await confirmSheet({ title: m.history[0], text: m.confirmHistory, icon: "lock" }))) return;
+  if (!enabled && key === "history" && !(await confirmSheet({ title: m.history[0], text: m.confirmHistoryOff, danger: true, icon: "trash" }))) return;
+  const before = S.state.settings[key];
+  S.state.settings[key] = enabled; render(); haptic();
+  try {
+    const fresh = await api("settings", "PUT", { key, enabled });
+    if (fresh.settings) S.state = Object.assign(S.state, fresh);
+    if (key === "history") S.history = null;
+    render(); loadTab();
+  } catch (e) { S.state.settings[key] = before; render(); toast(errorText(e)); }
+}
+
+document.addEventListener("click", async (ev) => {
+  const el = ev.target.closest("button, a");
+  if (!el) return;
+  const d = el.dataset;
+  if (d.tgLink) { ev.preventDefault(); try { tg.openTelegramLink(el.href); } catch (e) { window.open(el.href, "_blank"); } return; }
+  if (S.busy && !d.tab) return;
+  if (d.tab || d.go) { S.tab = d.tab || d.go; haptic(); render(); window.scrollTo(0, 0); loadTab(); return; }
+  if (d.setting) { if (el.getAttribute("aria-disabled") === "true") return; return setSetting(d.setting, !S.state.settings[d.setting]); }
+  if (d.settingOn) return setSetting(d.settingOn, true);
+  if (d.chat) { S.openChat = S.openChat === d.chat ? null : d.chat; render(); return; }
+  if (d.htab) { S.historyTab = d.htab; render(); return; }
+  if (d.period) { S.period = Number(d.period); render(); loadTab(); return; }
+  if (d.lang) {
+    if (d.lang === S.lang) return;
+    const prev = S.lang; S.lang = d.lang; render();
+    try { await api("lang", "PUT", { lang: d.lang }); S.history = null; S.scanResult = null; } catch (e) { S.lang = prev; render(); toast(errorText(e)); }
+    return;
+  }
+  if (d.group) {
+    const id = Number(d.group), g = S.groups.find((x) => x.chat_id === id);
+    if (!g || g.mode === d.mode) return;
+    const before = g.mode; g.mode = d.mode; render(); haptic();
+    try { S.groups = (await api("groups", "PUT", { chat_id: id, mode: d.mode })).groups; render(); toast(t().saved); }
+    catch (e) { g.mode = before; render(); toast(errorText(e)); }
+    return;
+  }
+  switch (d.act) {
+    case "scan": {
+      S.scanText = $("scan").value;
+      if (!S.scanText.trim()) { $("scan").focus(); return; }
+      S.busy = true; render();
+      try { S.scanResult = await api("scan", "POST", { text: S.scanText }); haptic("ok"); } catch (e) { toast(errorText(e)); }
+      S.busy = false; render(); return;
+    }
+    case "scan-clear": S.scanText = ""; S.scanResult = null; render(); $("scan").focus(); return;
+    case "paste": {
+      try { const text = await navigator.clipboard.readText(); if (text) { S.scanText = text.slice(0, 4096); render(); } }
+      catch (e) { $("scan").focus(); }
+      return;
+    }
+    case "clear-history": {
+      const m = t();
+      if (!(await confirmSheet({ title: m.clearTitle, text: m.clearText, yes: m.clearYes, danger: true, icon: "trash" }))) return;
+      try { await api("history", "DELETE"); S.history = null; toast(m.cleared); haptic("ok"); render(); loadTab(); } catch (e) { toast(errorText(e)); }
+      return;
+    }
+    case "tips": S.showTips = !S.showTips; render(); return;
+    case "recheck": S.state = null; S.history = null; S.groups = null; S.report = {}; render(); return refresh();
+    case "skip-onboarding": skipOnboarding = true; S.tab = "settings"; render(); loadTab(); return;
+  }
+});
+document.addEventListener("input", (ev) => {
+  if (ev.target.id === "scan") S.scanText = ev.target.value;
+  if (ev.target.id === "hq") {
+    S.historyQuery = ev.target.value;
+    const pos = ev.target.selectionStart; render();
+    const input = $("hq"); input.focus(); try { input.setSelectionRange(pos, pos); } catch (e) {}
+  }
+});
+
+applyTheme();
+if (tg) {
+  tg.ready(); tg.expand();
+  tg.onEvent("themeChanged", applyTheme);
+  const code = (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.language_code) || "";
+  if (/^(ru|be|kk)/i.test(code)) S.lang = "ru";
+}
+refresh();
+</script>
+</body>
+</html>

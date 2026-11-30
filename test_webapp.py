@@ -1,0 +1,239 @@
+"""Mini App: initData signature checks, API gatekeeping and owner-scoped backend data."""
+import hashlib
+import hmac
+import json
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+from urllib.parse import urlencode
+
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
+
+import main
+import webapp
+
+TOKEN = "123456:TEST_token_value_abcdefghijk"
+
+
+def signed(user_id=42, auth_date=None, token=TOKEN, **extra):
+    fields = {"auth_date": str(int(auth_date if auth_date is not None else time.time())),
+              "query_id": "AAE", "user": json.dumps({"id": user_id, "first_name": "Ali", "language_code": "uz"}), **extra}
+    check = "\n".join(f"{k}={v}" for k, v in sorted(fields.items()))
+    secret = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
+    fields["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
+    return urlencode(fields)
+
+
+class InitDataTests(unittest.TestCase):
+    def test_valid_data_returns_user(self):
+        self.assertEqual(webapp.verify_init_data(signed(7), TOKEN)["id"], 7)
+
+    def test_signed_extra_fields_are_part_of_the_check(self):
+        self.assertEqual(webapp.verify_init_data(signed(7, signature="abc"), TOKEN)["id"], 7)
+
+    def test_tampered_user_is_rejected(self):
+        raw = signed(7).replace("%22id%22%3A+7", "%22id%22%3A+8")
+        self.assertNotEqual(raw, signed(7))
+        with self.assertRaises(webapp.InitDataError):
+            webapp.verify_init_data(raw, TOKEN)
+
+    def test_other_bot_token_is_rejected(self):
+        with self.assertRaises(webapp.InitDataError):
+            webapp.verify_init_data(signed(7, token="999:other_token_value_xxxxxxxxxx"), TOKEN)
+
+    def test_expired_and_missing_data_are_rejected(self):
+        for raw in (signed(7, auth_date=time.time() - 2 * 86400), "", "hash=abc", signed(7) + "&user=x"):
+            with self.subTest(raw=raw[:30]), self.assertRaises(webapp.InitDataError):
+                webapp.verify_init_data(raw, TOKEN)
+
+
+class FakeBackend:
+    channel_url = "https://t.me/qalqon_ai1"
+
+    def __init__(self, subscription="member"):
+        self.sub = subscription
+        self.calls = []
+        self.langs = {}
+
+    def hint_language(self, owner, code):
+        pass
+
+    def language(self, owner):
+        return self.langs.get(owner, "uz")
+
+    def set_language(self, owner, lang):
+        self.langs[owner] = lang
+
+    async def subscription(self, owner):
+        return self.sub
+
+    async def state(self, owner):
+        return {"connected": True, "settings": {"auto": False}}
+
+    async def set_setting(self, owner, key, enabled):
+        self.calls.append(("set", owner, key, enabled))
+        if key == "weekly":
+            raise webapp.NotConnected("database")
+
+    async def history(self, owner):
+        return {"enabled": True, "chats": [{"owner": owner}]}
+
+    async def clear_history(self, owner):
+        self.calls.append(("clear", owner))
+
+    async def scan(self, owner, text):
+        return {"level": "none", "owner": owner}
+
+    async def report(self, owner, days):
+        return {"days": days}
+
+    async def groups(self, owner):
+        return []
+
+    async def set_group_mode(self, owner, chat_id, mode):
+        return chat_id == 5
+
+    async def media(self, owner, token):
+        raise web.HTTPNotFound()
+
+
+class ApiTests(unittest.IsolatedAsyncioTestCase):
+    async def client(self, backend):
+        app = web.Application()
+        page = Path(tempfile.mkdtemp()) / "page.html"
+        page.write_text("<!doctype html><title>x</title>")
+        webapp.register(app, backend, TOKEN, page)
+        client = TestClient(TestServer(app))
+        await client.start_server()
+        self.addAsyncCleanup(client.close)
+        return client
+
+    async def test_page_has_frame_policy(self):
+        client = await self.client(FakeBackend())
+        response = await client.get("/app")
+        self.assertEqual(response.status, 200)
+        self.assertIn("frame-ancestors https://web.telegram.org", response.headers["Content-Security-Policy"])
+
+    async def test_requests_without_valid_init_data_are_refused(self):
+        client = await self.client(FakeBackend())
+        for headers in ({}, {"X-Telegram-Init-Data": "hash=" + "0" * 64}):
+            response = await client.get("/app/api/state", headers=headers)
+            self.assertEqual(response.status, 401)
+
+    async def test_owner_comes_only_from_signed_data(self):
+        backend = FakeBackend()
+        client = await self.client(backend)
+        response = await client.post("/app/api/scan", json={"text": "salom", "owner": 1}, headers={"X-Telegram-Init-Data": signed(42)})
+        self.assertEqual((await response.json())["owner"], 42)
+        response = await client.get("/app/api/history", headers={"X-Telegram-Init-Data": signed(43)})
+        self.assertEqual((await response.json())["chats"][0]["owner"], 43)
+
+    async def test_channel_gate_blocks_data_but_not_privacy_actions(self):
+        backend = FakeBackend("not_member")
+        client = await self.client(backend)
+        headers = {"X-Telegram-Init-Data": signed(42)}
+        state = await (await client.get("/app/api/state", headers=headers)).json()
+        self.assertEqual(state["subscription"], "not_member")
+        self.assertNotIn("settings", state)
+        self.assertEqual((await client.get("/app/api/history", headers=headers)).status, 403)
+        self.assertEqual((await client.put("/app/api/settings", json={"key": "auto", "enabled": True}, headers=headers)).status, 403)
+        self.assertEqual((await client.put("/app/api/settings", json={"key": "history", "enabled": False}, headers=headers)).status, 200)
+        self.assertEqual((await client.delete("/app/api/history", headers=headers)).status, 200)
+        self.assertIn(("clear", 42), backend.calls)
+
+    async def test_invalid_input_is_rejected(self):
+        client = await self.client(FakeBackend())
+        headers = {"X-Telegram-Init-Data": signed(42)}
+        for path, body in (("settings", {"key": "admin", "enabled": True}), ("settings", {"key": "auto", "enabled": "yes"}),
+                           ("lang", {"lang": "en"}), ("groups", {"chat_id": "5", "mode": "all"})):
+            response = await client.put("/app/api/" + path, json=body, headers=headers)
+            self.assertEqual(response.status, 400, path)
+        self.assertEqual((await client.post("/app/api/scan", json={"text": "x" * 5000}, headers=headers)).status, 400)
+        self.assertEqual((await client.put("/app/api/groups", json={"chat_id": 6, "mode": "off"}, headers=headers)).status, 403)
+        self.assertEqual((await client.put("/app/api/groups", json={"chat_id": 5, "mode": "off"}, headers=headers)).status, 200)
+
+    async def test_missing_storage_is_reported_as_not_connected(self):
+        client = await self.client(FakeBackend())
+        response = await client.put("/app/api/settings", json={"key": "weekly", "enabled": True},
+                                    headers={"X-Telegram-Init-Data": signed(42)})
+        self.assertEqual(response.status, 409)
+        self.assertEqual((await response.json())["message"], "database")
+
+
+class BackendTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.store = main.Store(Path(self.directory.name) / "state.sqlite")
+        self.history = main.TemporaryMessageHistory()
+        patcher = patch.object(main, "DELETED_HISTORY", self.history)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.backend = main.MiniAppBackend(session=None, store=self.store)
+
+    def tearDown(self):
+        self.store.db.close()
+        self.directory.cleanup()
+
+    async def test_scan_reports_level_and_translated_reasons(self):
+        result = await self.backend.scan(42, "Akkauntingiz blok! Kodni yubor: http://192.168.1.5/login")
+        self.assertIn(result["level"], {"high", "mid"})
+        self.assertIn("192.168.1.5", result["hosts"])
+        with patch.object(main.LANGUAGES, "get", return_value="ru"):
+            russian = await self.backend.scan(42, "http://192.168.1.5/login")
+        self.assertTrue(any("IP" in reason for reason in russian["reasons"]))
+        self.assertEqual((await self.backend.scan(42, "salom, qalaysan"))["level"], "none")
+
+    async def test_report_counts_only_the_owners_events(self):
+        now = time.time()
+        self.store.record_security_event(42, "c", 1, "Aziz", "APK", "auto_deleted", 90)
+        self.store.record_security_event(42, "c", 2, "Vali", "Havola", "alerted", 40)
+        self.store.record_security_event(7, "c", 3, "Begona", "Havola", "alerted", 40)
+        report = await self.backend.report(42, 7)
+        self.assertEqual(report["total"], 2)
+        self.assertEqual(sum(report["counts"]), 2)
+        self.assertEqual(report["deleted"], 1)
+        self.assertEqual({c["key"] for c in report["categories"]}, {"apk", "link"})
+        self.assertNotIn("Begona", [c["name"] for c in report["chats"]])
+        self.assertLess(report["first_day"], now)
+
+    async def test_history_is_grouped_by_chat_and_owner_scoped(self):
+        self.store.set_history(42, True)
+        message = {"chat": {"id": 9}, "message_id": 1, "date": 100, "from": {"first_name": "Aziz"}, "text": "pul yubor"}
+        self.history.remember(42, "c", message)
+        self.history.remember(7, "c", {**message, "chat": {"id": 10}})
+        self.history.mark_deleted(42, "c", 9, [1])
+        self.history.mark_deleted(7, "c", 10, [1])
+        data = await self.backend.history(42)
+        self.assertEqual([chat["name"] for chat in data["chats"]], ["Aziz"])
+        self.assertEqual(data["chats"][0]["messages"][0]["text"], "pul yubor")
+        self.assertEqual((await self.backend.history(43))["enabled"], False)
+
+    async def test_history_switch_off_wipes_saved_copies(self):
+        self.store.set_history(42, True)
+        self.history.remember(42, "c", {"chat": {"id": 9}, "message_id": 1, "from": {}, "text": "x"})
+        await self.backend.set_setting(42, "history", False)
+        self.assertFalse(self.store.history_enabled(42))
+        self.assertEqual(self.history.items, {})
+
+    async def test_history_needs_a_business_connection(self):
+        with self.assertRaises(webapp.NotConnected):
+            await self.backend.set_setting(42, "history", True)
+
+    async def test_group_mode_requires_fresh_admin_check(self):
+        rules = main.group_rules.GroupRules(self.store.db)
+        rules.remember_group(-100, "Mahalla")
+        with patch.object(main, "GROUP_RULES", rules), \
+                patch.object(main, "api", AsyncMock(return_value={"status": "member"})):
+            self.assertFalse(await self.backend.set_group_mode(42, -100, "off"))
+            self.assertEqual(await self.backend.groups(42), [])
+        with patch.object(main, "GROUP_RULES", rules), \
+                patch.object(main, "api", AsyncMock(return_value={"status": "administrator"})):
+            self.assertTrue(await self.backend.set_group_mode(42, -100, "off"))
+            self.assertEqual((await self.backend.groups(42))[0]["mode"], "off")
+
+
+if __name__ == "__main__":
+    unittest.main()
