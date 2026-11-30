@@ -99,6 +99,14 @@ class FakeBackend:
     async def media(self, owner, token):
         raise web.HTTPNotFound()
 
+    async def recovery_list(self, owner):
+        return {"available": True, "chats": [], "owner": owner}
+
+    async def recovery_restore(self, owner, chat, code):
+        if code != "right":
+            raise webapp.UserError("Tiklash kodi noto‘g‘ri.")
+        return {"status": "promoted", "owner": owner, "chat": chat}
+
 
 class ApiTests(unittest.IsolatedAsyncioTestCase):
     async def client(self, backend):
@@ -154,6 +162,18 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await client.post("/app/api/scan", json={"text": "x" * 5000}, headers=headers)).status, 400)
         self.assertEqual((await client.put("/app/api/groups", json={"chat_id": 6, "mode": "off"}, headers=headers)).status, 403)
         self.assertEqual((await client.put("/app/api/groups", json={"chat_id": 5, "mode": "off"}, headers=headers)).status, 200)
+
+    async def test_recovery_works_without_channel_subscription(self):
+        client = await self.client(FakeBackend("not_member"))
+        headers = {"X-Telegram-Init-Data": signed(42)}
+        self.assertEqual((await (await client.get("/app/api/recovery", headers=headers)).json())["owner"], 42)
+        response = await client.post("/app/api/recovery", json={"action": "restore", "chat": -100, "code": "right"}, headers=headers)
+        self.assertEqual((await response.json())["status"], "promoted")
+        response = await client.post("/app/api/recovery", json={"action": "restore", "chat": -100, "code": "bad"}, headers=headers)
+        self.assertEqual(response.status, 422)
+        self.assertEqual((await response.json())["message"], "Tiklash kodi noto‘g‘ri.")
+        for body in ({"action": "restore", "chat": "-100", "code": "x"}, {"action": "drop"}, {"action": "connect", "chat": "@a", "mode": "all"}):
+            self.assertEqual((await client.post("/app/api/recovery", json=body, headers=headers)).status, 400)
 
     async def test_avatar_route_rejects_non_numeric_ids(self):
         client = await self.client(FakeBackend())
@@ -263,6 +283,53 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(main, "api", AsyncMock(return_value={"status": "administrator"})):
             self.assertTrue(await self.backend.set_group_mode(42, -100, "off"))
             self.assertEqual((await self.backend.groups(42))[0]["mode"], "off")
+
+
+class RecoveryBackendTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        from test_recovery import CHAT, OWNER, FakeTelegram, SqliteDb
+        self.chat, self.owner = CHAT, OWNER
+        self.directory = tempfile.TemporaryDirectory()
+        self.store = main.Store(Path(self.directory.name) / "state.sqlite")
+        durable = main.PostgresMessageHistory.__new__(main.PostgresMessageHistory)
+        durable._execute = SqliteDb()
+        self.telegram = FakeTelegram()
+        async def call(session, method, payload):
+            return await self.telegram(method, payload)
+
+        for patcher in (patch.object(main, "DELETED_HISTORY", durable),
+                        patch.object(main, "api", AsyncMock(side_effect=call))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.backend = main.MiniAppBackend(session=None, store=self.store)
+
+    async def asyncTearDown(self):
+        self.store.db.close()
+        self.directory.cleanup()
+
+    async def test_connect_restore_and_translated_errors(self):
+        result = await self.backend.recovery_connect(self.owner, "https://t.me/kanal", "basic")
+        self.assertEqual(result["chat"], self.chat)
+        listed = await self.backend.recovery_list(self.owner)
+        self.assertEqual([c["title"] for c in listed["chats"]], ["Mening kanalim"])
+        self.telegram.members[self.owner] = "member"
+        self.assertEqual(await self.backend.recovery_restore(self.owner, self.chat, result["code"]), {"status": "promoted"})
+        with self.assertRaisesRegex(webapp.UserError, "noto‘g‘ri"):
+            await self.backend.recovery_restore(self.owner, self.chat, "wrong")
+        with patch.object(main.LANGUAGES, "get", return_value="ru"), self.assertRaisesRegex(webapp.UserError, "Неверный"):
+            await self.backend.recovery_restore(self.owner, self.chat, "wrong")
+
+    async def test_backup_key_from_app(self):
+        await self.backend.recovery_connect(self.owner, str(self.chat), "full")
+        key = (await self.backend.recovery_backup(self.owner, self.chat, True))["key"]
+        self.telegram.members[20] = "left"
+        result = await self.backend.recovery_use_backup(20, key)
+        self.assertEqual(result, {"status": "invite", "invite": "https://t.me/+invite"})
+
+    async def test_telegram_refusal_becomes_a_readable_error(self):
+        main.api.side_effect = main.TelegramAPIError("chat not found")
+        with self.assertRaisesRegex(webapp.UserError, "Telegram"):
+            await self.backend.recovery_connect(self.owner, "@yoq_kanal", "basic")
 
 
 if __name__ == "__main__":

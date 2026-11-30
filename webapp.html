@@ -8,16 +8,20 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 :root{
-  --bg:#F4F6F9;--card:#FFFFFF;--line:#E3E7EE;--divider:#EEF1F5;--ink:#0E1726;--muted:#5B6577;
-  --accent:#1B5FD9;--accent-text:#1B5FD9;--soft:#E8F0FF;--track:#C5CCD6;--seg:#E6E9EF;--seg-on:#FFFFFF;
-  --input:#F6F8FB;--input-line:#D5DBE4;--thread:#EEF2F7;--bubble:#FFFFFF;--media:#D9E2EE;--bar-dim:#BFD3F7;
-  --ok-bg:#E6F4EC;--ok:#1E6B3F;--warn-bg:#FFF3DF;--warn:#8A5200;--bad-bg:#FDECEA;--bad:#B42318;--shadow:rgba(10,20,40,.14);
+  --bg:#EEF2F9;--card:#FFFFFF;--line:#E1E7F2;--divider:#EDF1F7;--ink:#0B1530;--muted:#56627A;
+  --accent:#2563EB;--accent-text:#1D4ED8;--grad:linear-gradient(135deg,#2563EB 0%,#6D28D9 100%);
+  --soft:#E3ECFF;--track:#C3CBD9;--seg:#E3E9F3;--seg-on:#FFFFFF;
+  --input:#F5F8FD;--input-line:#D2DAE8;--thread:#E9EFF9;--bubble:#FFFFFF;--media:#D5DFEE;--bar-dim:#C7D6FA;
+  --ok-bg:#DCF5E6;--ok:#15803D;--warn-bg:#FFEFD3;--warn:#9A4D00;--bad-bg:#FEE4E2;--bad:#C81E1E;
+  --violet-bg:#EDE6FF;--violet:#6D28D9;--teal-bg:#D5F4EF;--teal:#0F766E;--shadow:rgba(30,50,110,.16);
 }
 :root[data-theme="dark"]{
-  --bg:#0F1621;--card:#18212E;--line:#253142;--divider:#223042;--ink:#EEF2F7;--muted:#9AA6B8;
-  --accent-text:#7FB0FF;--soft:#1C2C47;--track:#3A4658;--seg:#202B3A;--seg-on:#2E3C52;
-  --input:#121A25;--input-line:#2C3A4E;--thread:#121A25;--bubble:#223044;--media:#2C3A4E;--bar-dim:#2E4466;
-  --ok-bg:#16301F;--ok:#5FD39A;--warn-bg:#3A2C14;--warn:#F5BD5C;--bad-bg:#3A1E1E;--bad:#FF8A80;--shadow:rgba(0,0,0,.4);
+  --bg:#0A1020;--card:#131B2E;--line:#212C45;--divider:#1C2640;--ink:#EEF2FA;--muted:#9AA7C0;
+  --accent:#3B82F6;--accent-text:#8AB4FF;--grad:linear-gradient(135deg,#2F6BF2 0%,#7C3AED 100%);
+  --soft:#1B2A4D;--track:#38445C;--seg:#1B2439;--seg-on:#2B3754;
+  --input:#0F1627;--input-line:#29365A;--thread:#0F1627;--bubble:#1E2A44;--media:#29365A;--bar-dim:#2A3D66;
+  --ok-bg:#12321F;--ok:#4ADE80;--warn-bg:#3A2A10;--warn:#FBBF24;--bad-bg:#3D1717;--bad:#F87171;
+  --violet-bg:#2A1F4D;--violet:#C4B5FD;--teal-bg:#0E3330;--teal:#5EEAD4;--shadow:rgba(0,0,0,.45);
 }
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink)}
@@ -41,20 +45,22 @@ h2{margin:0 4px;font-size:13px;font-weight:600;color:var(--muted);text-transform
 .info{display:block;font-size:13px;color:var(--muted);margin-top:2px}
 .icon{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--soft);color:var(--accent-text)}
 .icon.off{background:var(--divider);color:var(--muted)}
+.icon.violet{background:var(--violet-bg);color:var(--violet)}.icon.teal{background:var(--teal-bg);color:var(--teal)}
+.icon.amber{background:var(--warn-bg);color:var(--warn)}.icon.green{background:var(--ok-bg);color:var(--ok)}
 .icon.bad{background:var(--bad-bg);color:var(--bad);font-size:11px;font-weight:800}
 .icon.warn{background:var(--warn-bg);color:var(--warn)}
 .switch{flex:none;width:48px;height:28px;border-radius:999px;padding:3px;background:var(--track);transition:background .2s}
 .switch::before{content:"";display:block;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
-[aria-checked="true"] .switch{background:var(--accent)}
+[aria-checked="true"] .switch{background:var(--grad)}
 [aria-checked="true"] .switch::before{transform:translateX(20px)}
 [aria-disabled="true"]{opacity:.55}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;font-size:13px;font-weight:600}
 .pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.bad{background:var(--bad-bg);color:var(--bad)}
 .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
-.btn{min-height:50px;border:0;border-radius:14px;background:var(--accent);color:#fff;font-weight:600;font-size:16px;padding:0 16px;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
-.btn.ghost{background:var(--seg);color:var(--ink)}
-.btn.danger{background:#B42318}
-.btn.link{background:none;color:var(--accent-text)}
+.btn{min-height:50px;border:0;border-radius:14px;background:var(--grad);box-shadow:0 6px 16px rgba(37,99,235,.28);color:#fff;font-weight:600;font-size:16px;padding:0 16px;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.btn.ghost{background:var(--seg);color:var(--ink);box-shadow:none}
+.btn.danger{background:#C81E1E;box-shadow:0 6px 16px rgba(200,30,30,.25)}
+.btn.link{background:none;color:var(--accent-text);box-shadow:none}
 .btn[disabled]{opacity:.6}
 .chip{padding:6px 10px;border-radius:9px;background:var(--soft);color:var(--accent-text);font-size:13px;font-weight:600;border:0;min-height:32px}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--seg);border-radius:11px;padding:3px}
@@ -62,20 +68,20 @@ h2{margin:0 4px;font-size:13px;font-weight:600;color:var(--muted);text-transform
 .seg button[aria-checked="true"],.seg button[aria-selected="true"]{background:var(--seg-on);color:var(--ink)}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}
-.stat b{display:block;font-size:24px}.stat span{font-size:12px;color:var(--muted)}
+.stat b{display:block;font-size:24px}.stat.blue b{color:var(--accent-text)}.stat.green b{color:var(--ok)}.stat.amber b{color:var(--warn)}.stat.red b{color:var(--bad)}.stat span{font-size:12px;color:var(--muted)}
 .notice{display:flex;gap:10px;align-items:flex-start;border-radius:14px;padding:12px;font-size:14px;line-height:1.4}
 .notice.warn{background:var(--warn-bg);color:var(--warn)}.notice.info{background:var(--soft);color:var(--ink)}.notice.bad{background:var(--bad-bg);color:var(--bad)}
 .muted{color:var(--muted)}.small{font-size:13px}.center{text-align:center}
 .empty{border:1.5px dashed var(--input-line);border-radius:18px;padding:24px 16px;text-align:center;color:var(--muted);font-size:14px}
 nav{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:536px;margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:6px;box-shadow:0 8px 24px var(--shadow);z-index:5}
 nav button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0;min-height:48px;border:0;border-radius:16px;background:none;color:var(--muted);font-size:11px;font-weight:500}
-nav button[aria-current="page"]{background:var(--soft);color:var(--accent-text);font-weight:700}
+nav button[aria-current="page"]{background:var(--grad);color:#fff;font-weight:700;box-shadow:0 4px 12px rgba(37,99,235,.3)}
 textarea,input[type=search]{width:100%;border:1px solid var(--input-line);border-radius:14px;background:var(--input);padding:12px;font-size:15px;resize:none}
 input[type=search]{padding-left:42px;height:48px;background:var(--card);border-color:var(--line)}
 .result{border-radius:20px;overflow:hidden;background:var(--card);border:1px solid var(--line)}
 .band{display:flex;align-items:center;gap:12px;padding:16px;color:#fff}
 .band .ico{width:44px;height:44px;border-radius:14px;background:rgba(255,255,255,.18);display:grid;place-items:center;flex:none}
-.band.high{background:#B42318}.band.mid{background:#B25E00}.band.link{background:var(--accent)}.band.none{background:#1E7B45}
+.band.high{background:linear-gradient(135deg,#DC2626,#B91C1C)}.band.mid{background:linear-gradient(135deg,#C2410C,#9A3412)}.band.link{background:var(--grad)}.band.none{background:linear-gradient(135deg,#16A34A,#15803D)}
 .reasons{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:14px}
 .reasons li{display:flex;gap:10px}.reasons li::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;margin-top:7px;opacity:.7}
 .host{display:flex;align-items:center;gap:10px;background:var(--input);border-radius:12px;padding:10px 12px;font-family:ui-monospace,Menlo,monospace;font-size:14px;overflow-wrap:anywhere}
@@ -92,10 +98,16 @@ input[type=search]{padding-left:42px;height:48px;background:var(--card);border-c
 .chart{display:flex;align-items:flex-end;gap:6px;height:128px;margin-top:14px;border-bottom:1px solid var(--line)}
 .chart .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;min-width:0}
 .chart .bar{width:100%;max-width:30px;border-radius:6px 6px 2px 2px;background:var(--bar-dim)}
-.chart .bar.top{background:var(--accent)}
+.chart .bar.top{background:var(--grad)}
 .chart .v{font-size:11px;color:var(--muted)}
 .axis{display:flex;gap:6px;margin-top:6px}.axis span{flex:1;text-align:center;font-size:11px;color:var(--muted);min-width:0;white-space:nowrap}
-.meter{height:8px;border-radius:99px;background:var(--divider);overflow:hidden}.meter i{display:block;height:100%;border-radius:99px;background:var(--accent)}
+.meter{height:8px;border-radius:99px;background:var(--divider);overflow:hidden}.meter i{display:block;height:100%;border-radius:99px;background:var(--grad)}
+.hero{background:var(--grad);color:#fff;border:0;border-radius:24px;padding:18px;display:flex;flex-direction:column;gap:16px;box-shadow:0 12px 28px rgba(37,99,235,.28)}
+.hero .notice{background:rgba(255,255,255,.16);color:#fff}
+.secret{font-family:ui-monospace,Menlo,monospace;font-size:15px;background:var(--input);border:1px dashed var(--input-line);border-radius:14px;padding:14px;overflow-wrap:anywhere;user-select:all}
+.field{display:flex;flex-direction:column;gap:6px}.field label{font-size:13px;font-weight:600;color:var(--muted)}
+.field input{width:100%;height:48px;border:1px solid var(--input-line);border-radius:14px;background:var(--input);padding:0 14px;font-size:15px}
+.sheet-error{display:none}.sheet-error.on{display:flex}
 .ring{position:relative;width:76px;height:76px;flex:none}.ring svg{display:block}.ring .mid{position:absolute;inset:0;display:grid;place-items:center}
 .sheet-wrap{position:fixed;inset:0;background:rgba(8,14,24,.5);display:flex;align-items:flex-end;justify-content:center;z-index:10}
 .sheet{width:100%;max-width:560px;background:var(--card);border-radius:24px 24px 0 0;padding:10px 20px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
@@ -183,6 +195,26 @@ const T = {
     subscribe: "Obuna bo‘lish", subCheck: "Obunani tekshirish", subUnavailable: "Obunani hozir tekshirib bo‘lmadi. Birozdan keyin qayta urinib ko‘ring.",
     errAuth: "Ilovani Telegram’dagi bot orqali qayta oching.", errNet: "Server bilan bog‘lanib bo‘lmadi.", errRate: "Juda tez. Bir oz kuting.",
     errNotConnected: "Avval botni Telegram Business’ga ulang.", errNoDb: "Bu funksiya tashqi baza ulanganda ishlaydi.",
+
+    rcTitle: "Kanal va guruhga qaytish", rcSub: "Admin huquqini yo‘qotsangiz, qaytarib olasiz",
+    rcEntry: ["Kanal va guruhga qaytish", "Akkaunt buzilsa, adminlikni tiklash"],
+    rcHow: ["Kanal yoki guruhni oldindan ulang. Bot u yerda admin bo‘lishi va «Administrator qo‘shish» huquqiga ega bo‘lishi kerak.", "Berilgan tiklash kodi va zaxira kalitni Telegram’dan tashqarida saqlang.", "Kerak bo‘lganda kod yoki kalit bilan adminlikni qaytaring."],
+    rcMine: "Ulangan kanal va guruhlar", rcNone: "Hali hech narsa ulanmagan.", rcActive: "Faol", rcCancelled: "Bekor qilingan",
+    rcHasBackup: "Zaxira kalit bor", rcNoBackup: "Zaxira kalit yo‘q", rcConnect: "Kanal yoki guruh ulash", rcRestore: "Qaytish", rcBackup: "Zaxira kalit",
+    rcOther: ["Boshqa akkauntdan kirish", "Eski akkaunt qo‘ldan ketgan bo‘lsa, zaxira kalitni kiriting"], rcUseKey: "Zaxira kalit bilan kirish",
+    rcNoDb: "Bu funksiya tashqi baza ulanganda ishlaydi.",
+    rcChatLabel: "Kanal yoki guruh", rcChatPh: "@kanal_nomi, havola yoki ID", rcRights: "Qaytariladigan huquqlar", rcBasic: "Asosiy", rcFull: "Barcha huquqlar",
+    rcBasicInfo: "Kanalda post joylash va tahrirlash, guruhda xabar o‘chirish va mahkamlash.", rcFullInfo: "Botda bor barcha admin huquqlari qaytariladi.",
+    rcPicker: "Ro‘yxatdan tanlash (yopiq kanallar uchun)", rcPickerDone: "Bot chatida tanlash tugmasi chiqdi. Ilovani yopib, kanal yoki guruhni tanlang.",
+    rcConnectBtn: "Ulash", rcCodeTitle: "Tiklash kodingiz", rcCodeText: "Kod faqat shu akkaunt uchun va faqat hozir ko‘rsatiladi. Nusxalab, Telegram’dan tashqarida saqlang.",
+    rcKeyTitle: "Zaxira kalit", rcKeyText: "Bu kalit bilan istalgan akkauntdan admin bo‘lish mumkin. Faqat hozir ko‘rsatiladi: nusxalab, xavfsiz joyda saqlang. Yangi kalit eskisini bekor qiladi.",
+    rcCopy: "Nusxalash", rcCopied: "Nusxalandi", rcSaved: "Saqlab qo‘ydim", rcCodeLabel: "Tiklash kodi", rcCodePh: "Ulaganda berilgan kod",
+    rcKeyLabel: "Zaxira kalit", rcKeyPh: "QALQON_…", rcPromoted: "Admin huquqlari qaytarildi", rcOwner: "Siz bu chat egasisiz, tiklash shart emas.",
+    rcInvite: "Kirish so‘rovini yuboring: bot uni tasdiqlab, sizni admin qiladi. Havola 10 daqiqa amal qiladi.", rcJoin: "Kanal / guruhga kirish",
+    rcRevoke: "Kalitni bekor qilish", rcNewKey: "Yangi kalit yaratish", rcCreateKey: "Zaxira kalit yaratish", rcRevoked: "Zaxira kalit bekor qilindi",
+    rcBackupInfo: "Zaxira kalit boshqa akkauntdan qaytish uchun kerak. Uni faqat kanal yoki guruh egasi yaratadi.",
+    rcConfirmRevoke: "Zaxira kalit bekor qilinsinmi?", rcConfirmNewKey: "Yangi kalit yaratilsa, eski kalit ishlamay qoladi.",
+    rcWarning: "Kanal yoki guruh butunlay o‘chirilsa, tiklab bo‘lmaydi.", rcBack: "Orqaga",
     errAdmin: "Bu guruhda admin emassiz.", retry: "Qayta urinish", saved: "Saqlandi", outside: "Ilovani Telegram’da @Qalqonn_bot orqali oching.",
   },
   ru: {
@@ -247,6 +279,26 @@ const T = {
     subscribe: "Подписаться", subCheck: "Проверить подписку", subUnavailable: "Сейчас не удалось проверить подписку. Попробуйте чуть позже.",
     errAuth: "Откройте приложение заново через бота в Telegram.", errNet: "Нет связи с сервером.", errRate: "Слишком часто. Подождите немного.",
     errNotConnected: "Сначала подключите бота к Telegram Business.", errNoDb: "Функция работает при подключённой базе данных.",
+
+    rcTitle: "Возврат в канал и группу", rcSub: "Потеряли права админа — вернём их",
+    rcEntry: ["Возврат в канал и группу", "Восстановить права админа при взломе"],
+    rcHow: ["Заранее подключите канал или группу. Бот должен быть там админом с правом «Добавлять администраторов».", "Храните код восстановления и резервный ключ вне Telegram.", "Когда понадобится — верните права по коду или ключу."],
+    rcMine: "Подключённые каналы и группы", rcNone: "Пока ничего не подключено.", rcActive: "Активно", rcCancelled: "Отменено",
+    rcHasBackup: "Есть резервный ключ", rcNoBackup: "Нет резервного ключа", rcConnect: "Подключить канал или группу", rcRestore: "Вернуться", rcBackup: "Резервный ключ",
+    rcOther: ["Вход с другого аккаунта", "Если старый аккаунт потерян, введите резервный ключ"], rcUseKey: "Войти по резервному ключу",
+    rcNoDb: "Функция работает при подключённой базе данных.",
+    rcChatLabel: "Канал или группа", rcChatPh: "@имя_канала, ссылка или ID", rcRights: "Какие права вернуть", rcBasic: "Основные", rcFull: "Все права",
+    rcBasicInfo: "В канале — публиковать и редактировать посты, в группе — удалять и закреплять сообщения.", rcFullInfo: "Вернутся все права админа, которые есть у бота.",
+    rcPicker: "Выбрать из списка (для закрытых каналов)", rcPickerDone: "В чате с ботом появилась кнопка выбора. Закройте приложение и выберите канал или группу.",
+    rcConnectBtn: "Подключить", rcCodeTitle: "Ваш код восстановления", rcCodeText: "Код работает только для этого аккаунта и показывается один раз. Скопируйте и сохраните вне Telegram.",
+    rcKeyTitle: "Резервный ключ", rcKeyText: "С этим ключом можно стать админом с любого аккаунта. Показывается один раз: скопируйте и храните надёжно. Новый ключ отменяет старый.",
+    rcCopy: "Копировать", rcCopied: "Скопировано", rcSaved: "Я сохранил", rcCodeLabel: "Код восстановления", rcCodePh: "Код, выданный при подключении",
+    rcKeyLabel: "Резервный ключ", rcKeyPh: "QALQON_…", rcPromoted: "Права администратора возвращены", rcOwner: "Вы владелец этого чата — восстановление не нужно.",
+    rcInvite: "Отправьте заявку на вступление: бот одобрит её и сделает вас админом. Ссылка действует 10 минут.", rcJoin: "Войти в канал / группу",
+    rcRevoke: "Отменить ключ", rcNewKey: "Создать новый ключ", rcCreateKey: "Создать резервный ключ", rcRevoked: "Резервный ключ отменён",
+    rcBackupInfo: "Резервный ключ нужен для возврата с другого аккаунта. Создать его может только владелец.",
+    rcConfirmRevoke: "Отменить резервный ключ?", rcConfirmNewKey: "После создания нового ключа старый перестанет работать.",
+    rcWarning: "Если канал или группа удалены полностью, восстановить нельзя.", rcBack: "Назад",
     errAdmin: "Вы не администратор этой группы.", retry: "Повторить", saved: "Сохранено", outside: "Откройте приложение в Telegram через @Qalqonn_bot.",
   },
 };
@@ -267,6 +319,8 @@ const ICON = {
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>', image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/>',
   users: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 4a3 3 0 0 1 0 6M21 20c0-2.6-1.6-4.8-4-5.6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', out: '<path d="M7 17L17 7M9 7h8v8"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/>', back: '<path d="M15 6l-6 6 6 6"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
 };
 const svg = (name, size = 20, width = 2) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
 
@@ -300,11 +354,11 @@ async function api(path, method = "GET", body) {
 function errorText(e) {
   const m = t();
   return ({ auth: m.errAuth, rate: m.errRate, not_connected: e.extra && e.extra.message === "database" ? m.errNoDb : m.errNotConnected,
-            not_admin: m.errAdmin, outside: m.outside })[e.code] || m.errNet;
+            not_admin: m.errAdmin, outside: m.outside, user: e.extra && e.extra.message })[e.code] || m.errNet;
 }
 function toast(text) {
   const el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); el.textContent = text;
-  document.body.appendChild(el); setTimeout(() => el.remove(), 2600);
+  document.body.appendChild(el); setTimeout(() => el.remove(), Math.max(2600, text.length * 55));
 }
 function confirmSheet({ title, text, yes, danger, icon }) {
   return new Promise((resolve) => {
@@ -330,9 +384,9 @@ function confirmSheet({ title, text, yes, danger, icon }) {
 function header(title, sub, extra = "") {
   return `<header style="padding-top:4px;display:flex;align-items:flex-end;gap:12px"><div class="grow"><h1>${esc(title)}</h1>${sub ? `<p class="sub">${esc(sub)}</p>` : ""}</div>${extra}</header>`;
 }
-function modeRow(key, on, title, info, icon, disabled) {
+function modeRow(key, on, title, info, icon, color, disabled) {
   return `<button class="row" role="switch" aria-checked="${on}" ${disabled ? 'aria-disabled="true"' : ""} data-setting="${key}">
-    <span class="icon ${on ? "" : "off"}">${svg(icon)}</span>
+    <span class="icon ${on ? color : "off"}">${svg(icon)}</span>
     <span class="grow"><span class="title">${esc(title)}</span><span class="info">${esc(info)}</span></span>
     <span class="switch"></span></button>`;
 }
@@ -352,7 +406,7 @@ function renderHome() {
   const m = t(), st = S.state, set = st.settings;
   const active = ["auto", "warning", "history"].filter((k) => set[k]).length;
   const circ = 2 * Math.PI * 32, dash = (circ * Math.max(active, 0.05) / 3).toFixed(1) + " " + circ.toFixed(1);
-  const ring = active === 0 ? "var(--bad)" : active === 3 ? "var(--ok)" : "var(--accent)";
+  const ring = "#fff";
   const problems = [];
   if (st.connected && st.rights_checked) {
     if (set.auto && !st.rights.delete) problems.push(m.noDelete);
@@ -365,33 +419,36 @@ function renderHome() {
       <span class="small muted">${esc(timeText(ev.at))}</span></div>`).join("");
   return `<div class="screen">
     <header style="display:flex;align-items:center;gap:10px;padding-top:4px">
-      <span style="width:36px;height:36px;border-radius:11px;background:var(--accent);color:#fff;display:grid;place-items:center">${svg("shield")}</span>
+      <span style="width:36px;height:36px;border-radius:11px;background:var(--grad);color:#fff;display:grid;place-items:center">${svg("shield")}</span>
       <div class="grow"><div class="small muted">${esc(m.hello)}</div><div style="font-size:17px;font-weight:700">${esc(st.first_name || "")}</div></div>
       <span class="pill ${st.connected ? "ok" : "bad"}"><span class="dot"></span>${esc(st.connected ? m.connected : m.notConnected)}</span>
     </header>
-    <section class="card pad" style="border-radius:22px;display:flex;flex-direction:column;gap:16px">
+    <section class="hero">
       <div style="display:flex;align-items:center;gap:16px">
         <div class="ring"><svg width="76" height="76" viewBox="0 0 76 76" role="img" aria-label="${esc(m.modesOn(active))}">
-          <circle cx="38" cy="38" r="32" fill="none" style="stroke:var(--divider)" stroke-width="7"/>
+          <circle cx="38" cy="38" r="32" fill="none" style="stroke:rgba(255,255,255,.25)" stroke-width="7"/>
           <circle cx="38" cy="38" r="32" fill="none" style="stroke:${ring}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${dash}" transform="rotate(-90 38 38)"/></svg>
           <span class="mid" style="color:${ring}">${svg("shield", 26)}</span></div>
         <div class="grow"><div style="font-size:22px;font-weight:700;letter-spacing:-.4px">${esc(active === 0 ? m.off : active === 3 ? m.full : m.active)}</div>
-          <div class="muted" style="font-size:14px;margin-top:3px">${esc(m.modesOn(active))}</div></div>
+          <div style="font-size:14px;margin-top:3px;opacity:.9">${esc(m.modesOn(active))}</div></div>
       </div>
-      ${problems.map((p) => `<button class="notice warn" data-go="settings" style="border:0;width:100%;text-align:left;align-items:center">${svg("alert", 18)}<span class="grow">${esc(p)}</span><b>${esc(m.fix)}</b></button>`).join("")}
+      ${problems.map((p) => `<button class="notice" data-go="settings" style="border:0;width:100%;text-align:left;align-items:center">${svg("alert", 18)}<span class="grow">${esc(p)}</span><b>${esc(m.fix)}</b></button>`).join("")}
     </section>
     <button class="card" data-go="check" style="display:flex;align-items:center;gap:12px;padding:0 14px;min-height:54px;color:var(--muted);width:100%;text-align:left">
       ${svg("search")}<span class="grow">${esc(m.quick)}</span><span class="chip">${esc(m.check)}</span></button>
     <section class="section"><h2>${esc(m.modes)}</h2><div class="card">
-      ${modeRow("auto", set.auto, m.auto[0], m.auto[1], "trash")}
-      ${modeRow("warning", set.warning, m.warning[0], m.warning[1], "msg")}
-      ${modeRow("history", set.history, m.history[0], st.history_durable ? m.history[1] : m.historyRam, "clock")}
+      ${modeRow("auto", set.auto, m.auto[0], m.auto[1], "trash", "violet")}
+      ${modeRow("warning", set.warning, m.warning[0], m.warning[1], "msg", "amber")}
+      ${modeRow("history", set.history, m.history[0], st.history_durable ? m.history[1] : m.historyRam, "clock", "teal")}
     </div></section>
+    <button class="card row" data-go="recovery" style="border:1px solid var(--line);border-radius:18px;min-height:66px">
+      <span class="icon">${svg("key")}</span>
+      <span class="grow"><span class="title">${esc(m.rcEntry[0])}</span><span class="info">${esc(m.rcEntry[1])}</span></span>${svg("chev", 16)}</button>
     ${stats ? `<section class="section"><div style="display:flex;align-items:center;margin:0 4px"><h2 style="margin:0">${esc(m.last7)}</h2>
         <button class="btn link" data-go="report" style="margin-left:auto;min-height:32px;padding:0;font-size:14px">${esc(m.more)}</button></div>
-      <div class="stats"><div class="stat"><b>${stats.total}</b><span>${esc(m.found)}</span></div>
-        <div class="stat"><b>${stats.deleted}</b><span>${esc(m.deleted)}</span></div>
-        <div class="stat"><b>${stats.alerted}</b><span>${esc(m.alerted)}</span></div></div></section>` : ""}
+      <div class="stats"><div class="stat red"><b>${stats.total}</b><span>${esc(m.found)}</span></div>
+        <div class="stat green"><b>${stats.deleted}</b><span>${esc(m.deleted)}</span></div>
+        <div class="stat amber"><b>${stats.alerted}</b><span>${esc(m.alerted)}</span></div></div></section>` : ""}
     <section class="section"><h2>${esc(m.recent)}</h2>
       ${recent ? `<div class="card">${recent}</div>` : `<div class="empty">${esc(m.noEvents)}</div>`}</section>
   </div>`;
@@ -482,7 +539,7 @@ function renderReport() {
       <div style="display:flex;align-items:baseline;gap:8px"><span style="font-size:36px;font-weight:700;letter-spacing:-1px">${r.total}</span><span class="muted" style="font-size:14px">${esc(m.foundN)}</span></div>
       <div class="chart" role="img" aria-label="${esc(r.counts.join(", "))}" style="gap:${r.days === 7 ? 8 : 2}px">${bars}</div>
       <div class="axis" style="gap:${r.days === 7 ? 8 : 2}px">${labels.map((l) => `<span>${esc(l)}</span>`).join("")}</div></section>
-    <div class="stats"><div class="stat"><b>${r.deleted}</b><span>${esc(m.autoDeleted)}</span></div><div class="stat"><b>${r.alerted}</b><span>${esc(m.alerted)}</span></div><div class="stat"><b>${r.outgoing}</b><span>${esc(m.fromYou)}</span></div></div>
+    <div class="stats"><div class="stat green"><b>${r.deleted}</b><span>${esc(m.autoDeleted)}</span></div><div class="stat amber"><b>${r.alerted}</b><span>${esc(m.alerted)}</span></div><div class="stat blue"><b>${r.outgoing}</b><span>${esc(m.fromYou)}</span></div></div>
     ${r.categories.length ? `<section class="section"><h2>${esc(m.kinds)}</h2><div class="card pad" style="display:flex;flex-direction:column;gap:14px">
       ${r.categories.map((c) => `<div><div style="display:flex;font-size:14px;margin-bottom:6px"><b style="font-weight:600">${esc(m.catsLong[c.key])}</b><span class="muted" style="margin-left:auto">${c.count}</span></div>
         <div class="meter"><i style="width:${Math.round(c.count / kmax * 100)}%"></i></div></div>`).join("")}</div></section>` : ""}
@@ -513,9 +570,12 @@ function renderSettings() {
     : `<button class="row" role="switch" aria-checked="${set.weekly}" data-setting="weekly"><span class="grow"><span style="display:block;font-size:15px">${esc(m.weekly[0])}</span><span class="info" style="font-size:12px">${esc(m.weekly[1])}</span></span><span class="switch"></span></button>`;
   return `<div class="screen">${header(m.settingsTitle, "")}
     <section class="card pad" style="border-radius:20px;display:flex;align-items:center;gap:12px">
-      <span class="avatar" style="width:52px;height:52px;background:var(--accent);font-size:20px">${esc((st.first_name || "Q")[0].toUpperCase())}</span>
+      <span class="avatar" style="width:52px;height:52px;background:var(--grad);font-size:20px">${esc((st.first_name || "Q")[0].toUpperCase())}</span>
       <div class="grow"><div style="font-size:17px;font-weight:700">${esc(st.first_name || "")}</div><div class="small muted">${esc(m.business)}</div></div>
       <span class="pill ${st.connected ? "ok" : "bad"}" style="font-size:12px">${esc(st.connected ? m.active2 : m.inactive)}</span></section>
+    <button class="card row" data-go="recovery" style="border:1px solid var(--line);border-radius:18px;min-height:66px">
+      <span class="icon">${svg("key")}</span>
+      <span class="grow"><span class="title">${esc(m.rcEntry[0])}</span><span class="info">${esc(m.rcEntry[1])}</span></span>${svg("chev", 16)}</button>
     ${st.connected ? `<section class="section"><h2>${esc(m.rights)}</h2><div class="card">
       ${st.rights_checked ? rightRow(st.rights.delete, m.rDelete[0], m.rDelete[1]) + rightRow(st.rights.reply, m.rReply[0], m.rReply[1]) : `<div class="pad small muted">${esc(m.rightsUnknown)}</div>`}
       ${missing ? `<div class="notice warn" style="border-radius:0">${svg("info", 18)}<span>${esc(m.rightsHow)}</span></div>` : ""}</div></section>` : ""}
@@ -530,28 +590,176 @@ function renderSettings() {
       <p class="center small muted" style="margin:6px 4px 0">${esc(m.footer)}</p></section></div>`;
 }
 
+/* ---------- channel / group recovery ---------- */
+function renderRecovery() {
+  const m = t(), rc = S.recovery;
+  const top = `<header style="padding-top:4px;display:flex;flex-direction:column;gap:10px">
+    <button class="btn link" data-go="${S.state && S.state.subscription === "member" && (S.state.connected || skipOnboarding) ? "settings" : "home"}" style="align-self:flex-start;min-height:36px;padding:0;font-size:15px">${svg("back", 18)}${esc(m.rcBack)}</button>
+    <div><h1>${esc(m.rcTitle)}</h1><p class="sub">${esc(m.rcSub)}</p></div></header>`;
+  if (!rc) return `<div class="screen">${top}<div class="skeleton"></div></div>`;
+  if (!rc.available) return `<div class="screen">${top}<div class="empty">${esc(m.rcNoDb)}</div></div>`;
+  const chats = rc.chats.map((c) => `<div class="card pad" style="display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;align-items:center;gap:12px"><span class="icon ${c.enabled ? "" : "off"}">${svg(c.chat < -1000000000000 ? "users" : "msg")}</span>
+        <span class="grow"><span class="title">${esc(c.title)}</span><span class="info" style="font-size:12px">${esc(c.backup ? m.rcHasBackup : m.rcNoBackup)}</span></span>
+        <span class="pill ${c.enabled ? "ok" : "bad"}" style="font-size:12px">${esc(c.enabled ? m.rcActive : m.rcCancelled)}</span></div>
+      ${c.enabled ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <button class="btn" data-act="rc-restore-open" data-chat-id="${c.chat}" style="min-height:44px;font-size:15px">${esc(m.rcRestore)}</button>
+        <button class="btn ghost" data-act="rc-backup-open" data-chat-id="${c.chat}" data-has="${c.backup ? 1 : 0}" style="min-height:44px;font-size:15px">${svg("key", 18)}${esc(m.rcBackup)}</button></div>` : ""}
+    </div>`).join("");
+  return `<div class="screen">${top}
+    <ol class="steps card">${m.rcHow.map((x, i) => `<li><span class="num ${i === 0 ? "now" : ""}">${i + 1}</span><span class="grow small" style="line-height:1.45">${esc(x)}</span></li>`).join("")}</ol>
+    <section class="section"><h2>${esc(m.rcMine)}</h2>${chats || `<div class="empty">${esc(m.rcNone)}</div>`}
+      <button class="btn" data-act="rc-connect-open">${svg("plus", 20, 2.2)}${esc(m.rcConnect)}</button></section>
+    <section class="section"><h2>${esc(m.rcOther[0])}</h2>
+      <button class="card row" data-act="rc-use-open" style="border:1px solid var(--line);border-radius:18px;min-height:66px">
+        <span class="icon violet">${svg("key")}</span><span class="grow"><span class="title">${esc(m.rcUseKey)}</span><span class="info">${esc(m.rcOther[1])}</span></span>${svg("chev", 16)}</button></section>
+    <p class="small muted" style="margin:0 4px;display:flex;gap:8px">${svg("info", 16)}<span>${esc(m.rcWarning)}</span></p></div>`;
+}
+
+function openSheet(inner) {
+  $("overlay").innerHTML = `<div class="sheet-wrap"><div class="sheet" role="dialog" aria-modal="true">
+    <span class="grab"></span>${inner}
+    <div class="notice bad sheet-error" id="sheet-error" role="alert"></div></div></div>`;
+  const wrap = $("overlay").firstElementChild;
+  wrap.addEventListener("click", (ev) => { if (ev.target === wrap) closeSheet(); });
+  const first = wrap.querySelector("input"); if (first) setTimeout(() => first.focus(), 50);
+}
+function closeSheet() { $("overlay").innerHTML = ""; }
+function sheetError(text) {
+  const el = $("sheet-error");
+  if (el) { el.textContent = text; el.classList.add("on"); } else toast(text);
+}
+const sheetTitle = (title, icon, cls = "") => `${icon ? `<span class="icon ${cls}" style="align-self:center;width:56px;height:56px;border-radius:18px">${svg(icon, 26)}</span>` : ""}
+  <h2 style="margin:0;text-align:center;font-size:20px;font-weight:700;text-transform:none;letter-spacing:0;color:var(--ink)">${esc(title)}</h2>`;
+
+function secretSheet(title, text, value) {
+  const m = t();
+  openSheet(`${sheetTitle(title, "lock", "violet")}
+    <p class="center muted" style="margin:0;line-height:1.45">${esc(text)}</p>
+    <div class="secret" id="secret-value">${esc(value)}</div>
+    <button class="btn" data-act="copy">${svg("copy", 18)}${esc(m.rcCopy)}</button>
+    <button class="btn ghost" data-act="sheet-close">${esc(m.rcSaved)}</button>`);
+}
+function resultSheet(result) {
+  const m = t();
+  if (result.status === "invite") {
+    openSheet(`${sheetTitle(m.rcJoin, "out")}<p class="center muted" style="margin:0;line-height:1.45">${esc(m.rcInvite)}</p>
+      <a class="btn" href="${esc(result.invite)}" data-tg-link="1">${esc(m.rcJoin)}</a>
+      <button class="btn ghost" data-act="sheet-close">${esc(m.cancel)}</button>`);
+  } else {
+    openSheet(`${sheetTitle(result.status === "owner" ? m.rcOwner : m.rcPromoted, "check", "green")}
+      <button class="btn" data-act="sheet-close">OK</button>`);
+  }
+}
+async function recoveryCall(button, body) {
+  if (button) button.disabled = true;
+  try { return await api("recovery", "POST", body); }
+  catch (e) { sheetError(errorText(e)); return null; }
+  finally { if (button && button.isConnected) button.disabled = false; }
+}
+async function reloadRecovery() { try { S.recovery = await api("recovery"); } catch (e) {} render(); }
+
+async function recoveryAction(act, el) {
+  const m = t();
+  switch (act) {
+    case "rc-connect-open":
+      S.rcMode = "basic";
+      openSheet(`${sheetTitle(m.rcConnect, "plus")}
+        <div class="field"><label for="rc-chat">${esc(m.rcChatLabel)}</label><input id="rc-chat" autocomplete="off" placeholder="${esc(m.rcChatPh)}"></div>
+        <div class="field"><label>${esc(m.rcRights)}</label>
+          <div class="seg" role="radiogroup" aria-label="${esc(m.rcRights)}"><button role="radio" aria-checked="true" data-rcmode="basic">${esc(m.rcBasic)}</button><button role="radio" aria-checked="false" data-rcmode="full">${esc(m.rcFull)}</button></div>
+          <span class="small muted" id="rc-mode-info">${esc(m.rcBasicInfo)}</span></div>
+        <button class="btn" data-act="rc-connect">${esc(m.rcConnectBtn)}</button>
+        <button class="btn link" data-act="rc-picker">${esc(m.rcPicker)}</button>`);
+      return;
+    case "rc-connect": {
+      const chat = $("rc-chat").value.trim();
+      if (!chat) { $("rc-chat").focus(); return; }
+      const r = await recoveryCall(el, { action: "connect", chat, mode: S.rcMode || "basic" });
+      if (!r) return;
+      haptic("ok"); secretSheet(m.rcCodeTitle + " · " + r.title, m.rcCodeText, r.code); reloadRecovery();
+      return;
+    }
+    case "rc-picker": {
+      const r = await recoveryCall(el, { action: "picker" });
+      if (!r) return;
+      closeSheet(); toast(m.rcPickerDone);
+      setTimeout(() => { try { tg.close(); } catch (e) {} }, 1800);
+      return;
+    }
+    case "rc-restore-open":
+      openSheet(`${sheetTitle(m.rcRestore, "key")}
+        <div class="field"><label for="rc-code">${esc(m.rcCodeLabel)}</label><input id="rc-code" autocomplete="off" spellcheck="false" placeholder="${esc(m.rcCodePh)}"></div>
+        <button class="btn" data-act="rc-restore" data-chat-id="${esc(el.dataset.chatId)}">${esc(m.rcRestore)}</button>
+        <button class="btn ghost" data-act="sheet-close">${esc(m.cancel)}</button>`);
+      return;
+    case "rc-restore": {
+      const code = $("rc-code").value.trim();
+      if (!code) { $("rc-code").focus(); return; }
+      const r = await recoveryCall(el, { action: "restore", chat: Number(el.dataset.chatId), code });
+      if (r) { haptic("ok"); resultSheet(r); }
+      return;
+    }
+    case "rc-backup-open": {
+      const has = el.dataset.has === "1", id = el.dataset.chatId;
+      openSheet(`${sheetTitle(m.rcBackup, "key", "violet")}
+        <p class="center muted" style="margin:0;line-height:1.45">${esc(has ? m.rcConfirmNewKey : m.rcBackupInfo)}</p>
+        <button class="btn" data-act="rc-backup-create" data-chat-id="${esc(id)}">${esc(has ? m.rcNewKey : m.rcCreateKey)}</button>
+        ${has ? `<button class="btn ghost" data-act="rc-backup-revoke" data-chat-id="${esc(id)}" style="color:var(--bad)">${esc(m.rcRevoke)}</button>` : ""}
+        <button class="btn link" data-act="sheet-close">${esc(m.cancel)}</button>`);
+      return;
+    }
+    case "rc-backup-create": {
+      const r = await recoveryCall(el, { action: "backup_create", chat: Number(el.dataset.chatId) });
+      if (r) { haptic("ok"); secretSheet(m.rcKeyTitle, m.rcKeyText, r.key); reloadRecovery(); }
+      return;
+    }
+    case "rc-backup-revoke": {
+      const r = await recoveryCall(el, { action: "backup_revoke", chat: Number(el.dataset.chatId) });
+      if (r) { closeSheet(); toast(m.rcRevoked); reloadRecovery(); }
+      return;
+    }
+    case "rc-use-open":
+      openSheet(`${sheetTitle(m.rcUseKey, "key", "violet")}
+        <p class="center muted" style="margin:0;line-height:1.45">${esc(m.rcOther[1])}</p>
+        <div class="field"><label for="rc-key">${esc(m.rcKeyLabel)}</label><input id="rc-key" autocomplete="off" spellcheck="false" placeholder="${esc(m.rcKeyPh)}"></div>
+        <button class="btn" data-act="rc-use">${esc(m.rcUseKey)}</button>
+        <button class="btn ghost" data-act="sheet-close">${esc(m.cancel)}</button>`);
+      return;
+    case "rc-use": {
+      const key = $("rc-key").value.trim();
+      if (!key) { $("rc-key").focus(); return; }
+      const r = await recoveryCall(el, { action: "use_backup", key });
+      if (r) { haptic("ok"); resultSheet(r); }
+      return;
+    }
+  }
+}
+
 function renderOnboarding() {
   const m = t(), st = S.state;
   const status = ["done", "now", "todo"];
   return `<div class="screen" style="gap:22px;padding-top:16px">
     <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px">
-      <span style="width:88px;height:88px;border-radius:28px;background:var(--accent);color:#fff;display:grid;place-items:center">${svg("shield", 46, 1.8)}</span>
+      <span style="width:88px;height:88px;border-radius:28px;background:var(--grad);color:#fff;display:grid;place-items:center;box-shadow:0 12px 28px rgba(37,99,235,.3)">${svg("shield", 46, 1.8)}</span>
       <h1>${esc(m.welcome)}</h1><p class="muted" style="margin:0;max-width:320px;line-height:1.5">${esc(m.welcomeSub)}</p></div>
     <ol class="steps card">${m.steps.map(([title, text], i) => `<li><span class="num ${status[i]}">${status[i] === "done" ? svg("check", 16, 2.8) : i + 1}</span>
       <span class="grow"><span class="title">${esc(title)}</span><span class="info" style="line-height:1.45">${esc(text)}</span></span></li>`).join("")}</ol>
     <div class="notice info">${svg("info", 18)}<span>${esc(m.premium)}</span></div>
     <button class="btn" data-act="recheck">${esc(m.recheck)}</button>
-    <button class="btn link" data-act="skip-onboarding">${esc(m.groupOnly)}</button></div>`;
+    <button class="btn link" data-act="skip-onboarding">${esc(m.groupOnly)}</button>
+    <button class="btn link" data-go="recovery">${svg("key", 18)}${esc(m.rcEntry[0])}</button></div>`;
 }
 
 function renderSubscribe() {
   const m = t(), st = S.state;
   return `<div class="screen" style="gap:20px;padding-top:40px;text-align:center;align-items:center">
-    <span style="width:88px;height:88px;border-radius:28px;background:var(--accent);color:#fff;display:grid;place-items:center">${svg("shield", 46, 1.8)}</span>
+    <span style="width:88px;height:88px;border-radius:28px;background:var(--grad);color:#fff;display:grid;place-items:center;box-shadow:0 12px 28px rgba(37,99,235,.3)">${svg("shield", 46, 1.8)}</span>
     <h1>${esc(m.subTitle)}</h1>
     <p class="muted" style="margin:0;max-width:320px;line-height:1.5">${esc(st.subscription === "unavailable" ? m.subUnavailable : m.subText)}</p>
     <a class="btn" href="${esc(st.channel)}" data-tg-link="1" style="width:100%">${esc(m.subscribe)}</a>
-    <button class="btn ghost" data-act="recheck" style="width:100%">${esc(m.subCheck)}</button></div>`;
+    <button class="btn ghost" data-act="recheck" style="width:100%">${esc(m.subCheck)}</button>
+    <button class="btn link" data-go="recovery" style="width:100%">${svg("key", 18)}${esc(m.rcEntry[0])}</button></div>`;
 }
 
 function renderError(e) {
@@ -566,18 +774,19 @@ let skipOnboarding = false;
 function renderNav() {
   const nav = $("nav"), m = t();
   const tabs = [["home", "home"], ["check", "search"], ["history", "clock"], ["report", "chart"], ["settings", "sliders"]];
-  nav.innerHTML = tabs.map(([id, icon], i) => `<button data-tab="${id}" ${S.tab === id ? 'aria-current="page"' : ""}>${svg(icon, 22)}${esc(m.nav[i])}</button>`).join("");
+  nav.innerHTML = tabs.map(([id, icon], i) => `<button data-tab="${id}" ${(S.tab === "recovery" ? "settings" : S.tab) === id ? 'aria-current="page"' : ""}>${svg(icon, 22)}${esc(m.nav[i])}</button>`).join("");
 }
 function render() {
   document.documentElement.lang = S.lang;
   const st = S.state;
   let html, nav = false;
   if (!st) html = `<div class="screen"><div class="skeleton"></div><div class="skeleton"></div></div>`;
+  else if (S.tab === "recovery") { html = renderRecovery(); nav = st.subscription === "member" && (st.connected || skipOnboarding); }
   else if (st.subscription !== "member") html = renderSubscribe();
   else if (!st.connected && !skipOnboarding && S.tab === "home") { html = renderOnboarding(); }
   else {
     nav = true;
-    html = { home: renderHome, check: renderCheck, history: renderHistory, report: renderReport, settings: renderSettings }[S.tab]();
+    html = { home: renderHome, check: renderCheck, history: renderHistory, report: renderReport, settings: renderSettings, recovery: renderRecovery }[S.tab]();
   }
   for (const u of mediaUrls.splice(0)) URL.revokeObjectURL(u);
   $("app").innerHTML = html;
@@ -595,6 +804,7 @@ async function loadTab() {
     if (S.tab === "history" && !S.history) { S.history = await api("history"); render(); }
     if (S.tab === "report" && !S.report[S.period]) { S.report[S.period] = await api("report?days=" + S.period); render(); }
     if (S.tab === "settings" && S.groups == null) { S.groups = (await api("groups")).groups; render(); }
+    if (S.tab === "recovery" && !S.recovery) { S.recovery = await api("recovery"); render(); }
   } catch (e) { if (e.code === "subscribe") { await refresh(); } else toast(errorText(e)); }
 }
 async function refresh() {
@@ -669,6 +879,20 @@ document.addEventListener("click", async (ev) => {
     const before = g.mode; g.mode = d.mode; render(); haptic();
     try { S.groups = (await api("groups", "PUT", { chat_id: id, mode: d.mode })).groups; render(); toast(t().saved); }
     catch (e) { g.mode = before; render(); toast(errorText(e)); }
+    return;
+  }
+  if (d.rcmode) {
+    S.rcMode = d.rcmode;
+    el.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b === el)));
+    $("rc-mode-info").textContent = d.rcmode === "full" ? t().rcFullInfo : t().rcBasicInfo;
+    return;
+  }
+  if (d.act && d.act.startsWith("rc-")) return recoveryAction(d.act, el);
+  if (d.act === "sheet-close") { closeSheet(); return; }
+  if (d.act === "copy") {
+    const value = $("secret-value").textContent;
+    try { await navigator.clipboard.writeText(value); toast(t().rcCopied); haptic("ok"); }
+    catch (e) { const r = document.createRange(); r.selectNodeContents($("secret-value")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
     return;
   }
   switch (d.act) {

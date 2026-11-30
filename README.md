@@ -34,6 +34,7 @@ Bot Render’da (webhook rejimida) ishlaganda chat pastidagi **Qalqon** menyu tu
 - **Tarix** — o‘chirilgan xabarlar chatlar bo‘yicha, qidiruv, rasm/stiker ko‘rinishi va tarixni tozalash.
 - **Hisobot** — 7/30 kunlik grafik, xavf turlari, eng ko‘p xavf kelgan chatlar va tekshiruv manbalari holati.
 - **Sozlamalar** — ruxsatlar holati, siz admin bo‘lgan guruhlardagi havola qoidasi (`/havola` bilan bir xil), haftalik hisobot, til.
+- **Kanal va guruhga qaytish** — kanal yoki superguruhni ulash (tiklash kodi ilovada bir marta ko‘rsatiladi), shu akkauntdan kod bilan qaytish, zaxira kalit yaratish/bekor qilish va boshqa akkauntdan zaxira kalit bilan kirish. Ilova bot chatidagi «🔑 Kanal / guruhga qaytish» bilan bir xil tekshiruvlardan foydalanadi (`channel_recovery.py`), kanal obunasi talab qilinmaydi va PostgreSQL ulangan bo‘lishi kerak. Yopiq kanalni tanlash uchun ilova bot chatida Telegram’ning tanlash tugmasini ochib beradi.
 
 Xavfsizlik: har bir so‘rov Telegram imzolagan `initData` bilan keladi va bot tokeni bilan tekshiriladi (24 soat amal qiladi). Foydalanuvchi faqat o‘z sozlamalari, tarixi va hisobotini ko‘radi; guruh qoidasini o‘zgartirishdan oldin adminlik Telegram’dan qayta tekshiriladi. Kanal obunasi talabi ilovada ham amal qiladi, lekin tarixni o‘chirish/tozalash doim ochiq. Fayllar: `webapp.py` (API), `webapp.html` (ilova).
 
