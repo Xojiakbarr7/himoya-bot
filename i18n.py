@@ -151,3 +151,36 @@ class Languages:
                 self.durable._execute([("INSERT INTO qalqon_user_lang(user_id,lang) VALUES(%s,%s) ON CONFLICT(user_id) DO UPDATE SET lang=excluded.lang", (int(user_id), value))])
             except TelegramTemporaryError:
                 log.warning("Til sozlamasi doimiy bazaga yozilmadi; lokal nusxa ishlatiladi")
+
+
+# Channel/group recovery refusals (channel_recovery.RecoveryError texts) for the Mini App.
+RECOVERY_RU = {
+    "Kanal yoki guruh egasi almashgan. Oldingi tiklash ruxsati bekor qilindi.": "Владелец канала или группы сменился. Прежнее разрешение на восстановление отменено.",
+    "Botga administrator qo‘shish va foydalanuvchi taklif qilish huquqlarini bering.": "Дайте боту права «Добавлять администраторов» и «Приглашать пользователей».",
+    "Kanal yoki guruh egasini tasdiqlab bo‘lmadi yoki egasi o‘zgargan. Xavfsizlik uchun tiklash to‘xtatildi.": "Не удалось подтвердить владельца или он сменился. Восстановление остановлено ради безопасности.",
+    "Botga administrator qo‘shish va taklif qilish huquqlarini bering.": "Дайте боту права «Добавлять администраторов» и «Приглашать пользователей».",
+    "Kanal yoki guruhni @nomi, havolasi yoki raqamli ID’si bilan kiriting.": "Укажите канал или группу через @имя, ссылку или числовой ID.",
+    "Bu oddiy guruh. Telegram bot orqali admin tayinlash superguruhda ishlaydi. Guruhni superguruhga o‘tkazgach, uni qayta tanlang.": "Это обычная группа. Назначать админов через бота можно только в супергруппе. Преобразуйте группу и выберите её снова.",
+    "Kanal yoki superguruhni tanlang.": "Выберите канал или супергруппу.",
+    "Kanal yoki guruhni faqat uning hozirgi egasi ulashi mumkin.": "Подключить канал или группу может только её нынешний владелец.",
+    "Huquqlar turini tanlang.": "Выберите набор прав.",
+    "Botga tanlangan boshqaruv huquqlarini ham bering.": "Дайте боту и выбранные права управления.",
+    "Bu akkaunt uchun faol tiklash ruxsati topilmadi.": "Для этого аккаунта нет активного разрешения на восстановление.",
+    "Urinishlar ko‘paydi. 15 daqiqadan so‘ng qayta urining.": "Слишком много попыток. Попробуйте через 15 минут.",
+    "Tiklash kodi noto‘g‘ri.": "Неверный код восстановления.",
+    "Bu suhbatda bloklangansiz. Hozirgi boshqaruvchi blokni olib tashlashi kerak.": "Вы заблокированы в этом чате. Блокировку должен снять текущий администратор.",
+    "Avval kanal yoki guruhni egasi sifatida ulang.": "Сначала подключите канал или группу как владелец.",
+    "Zaxira kalitni faqat kanal yoki guruhning hozirgi egasi yaratishi mumkin.": "Резервный ключ может создать только нынешний владелец.",
+    "Bu zaxira kalitga o‘xshamaydi. Boshqa akkauntdan kirish uchun QALQON_ bilan boshlanadigan kalit kerak.": "Это не похоже на резервный ключ. Для входа с другого аккаунта нужен ключ, начинающийся с QALQON_.",
+    "Juda ko‘p urinish. 15 daqiqadan keyin qayta urinib ko‘ring.": "Слишком много попыток. Попробуйте через 15 минут.",
+    "Kalit noto‘g‘ri yoki ishlatilgan.": "Ключ неверный или уже использован.",
+    "Kalit bilan boshqa tiklash jarayoni boshlangan. Keyinroq urining.": "С этим ключом уже идёт другое восстановление. Попробуйте позже.",
+    "Akkaunt bloklangan. Amaldagi administrator blokni olib tashlashi kerak.": "Аккаунт заблокирован в чате. Блокировку должен снять текущий администратор.",
+    "Botda tanlangan admin huquqlari qolmagan.": "У бота больше нет выбранных прав администратора.",
+    "Kalit bekor qilingan. Qayta sozlash kerak.": "Ключ отменён. Нужно настроить заново.",
+    "Telegram amalni bajarmadi. Bot kanal yoki guruhda admin ekanini va admin qo‘shish huquqini tekshiring.": "Telegram не выполнил действие. Проверьте, что бот — админ канала или группы с правом добавлять админов.",
+}
+
+
+def recovery_text(value: str, lang: str) -> str:
+    return RECOVERY_RU.get(value, value) if lang == "ru" else value

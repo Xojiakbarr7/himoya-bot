@@ -2516,6 +2516,69 @@ class MiniAppBackend:
             "phishing_ready": self._sources()["phishing"]["ready"],
         }
 
+    # channel / group recovery ----------------------------------------------
+    def _recovery_db(self) -> Any:
+        durable = self._durable()
+        if durable is None:
+            raise webapp.NotConnected("database")
+        return durable._execute
+
+    async def _recovery_call(self, owner: int, work: Any) -> dict[str, Any]:
+        db = self._recovery_db()
+        db(channel_recovery.SCHEMA)
+        try:
+            return await work(lambda method, payload: api(self.session, method, payload), db)
+        except channel_recovery.RecoveryError as exc:
+            raise webapp.UserError(i18n.recovery_text(str(exc), user_lang(owner))) from None
+        except TelegramAPIError as exc:
+            if isinstance(exc, TelegramTemporaryError):
+                raise
+            log.warning("Mini App recovery: Telegram refused (%s)", type(exc).__name__)
+            raise webapp.UserError(i18n.recovery_text(
+                "Telegram amalni bajarmadi. Bot kanal yoki guruhda admin ekanini va admin qo‘shish huquqini tekshiring.",
+                user_lang(owner))) from None
+
+    async def recovery_list(self, owner: int) -> dict[str, Any]:
+        durable = self._durable()
+        if durable is None:
+            return {"available": False, "chats": []}
+        durable._execute(channel_recovery.SCHEMA)
+        return {"available": True, "chats": channel_recovery.list_chats(durable._execute, owner)}
+
+    async def recovery_connect(self, owner: int, chat: str, mode: str) -> dict[str, Any]:
+        async def work(call: Any, db: Any) -> dict[str, Any]:
+            result = await channel_recovery.connect(call, db, owner, channel_recovery.parse_chat_ref(chat), mode)
+            db([("DELETE FROM qalqon_recovery_dialog WHERE owner=%s", (owner,))])
+            return {"chat": result["chat"], "title": result["title"], "code": result["code"]}
+        return await self._recovery_call(owner, work)
+
+    async def recovery_restore(self, owner: int, chat: int, code: str) -> dict[str, Any]:
+        async def work(call: Any, db: Any) -> dict[str, Any]:
+            return await channel_recovery.restore(call, db, owner, chat, code)
+        return await self._recovery_call(owner, work)
+
+    async def recovery_backup(self, owner: int, chat: int, create: bool) -> dict[str, Any]:
+        async def work(call: Any, db: Any) -> dict[str, Any]:
+            if create:
+                return {"key": await channel_recovery.create_backup(call, db, owner, chat)}
+            await channel_recovery.revoke_backup(call, db, owner, chat)
+            return {"ok": True}
+        return await self._recovery_call(owner, work)
+
+    async def recovery_use_backup(self, owner: int, key: str) -> dict[str, Any]:
+        async def work(call: Any, db: Any) -> dict[str, Any]:
+            result = await channel_recovery.use_backup(call, db, owner, key)
+            return {"status": result["status"], "invite": result.get("invite")}
+        return await self._recovery_call(owner, work)
+
+    async def recovery_picker(self, owner: int) -> dict[str, Any]:
+        """Continue in the bot chat, where Telegram's native channel/group picker is available."""
+        db = self._recovery_db()
+        channel_recovery.start_chat_picker(db, owner)
+        await api(self.session, "sendMessage", {"chat_id": owner, "text": channel_recovery.PICKER_TEXT,
+                                                "reply_markup": channel_recovery.PICKER_KEYBOARD})
+        return {"ok": True}
+
     # groups ---------------------------------------------------------------
     async def _is_admin(self, chat_id: int, owner: int, fresh: bool = False) -> bool | None:
         if GROUP_RULES is None:

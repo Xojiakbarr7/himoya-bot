@@ -42,6 +42,10 @@ class InitDataError(ValueError):
     pass
 
 
+class UserError(Exception):
+    """A refusal whose (already translated) message the app shows as-is."""
+
+
 class NotConnected(Exception):
     """The action needs a Telegram Business connection (or durable storage) the owner lacks."""
 
@@ -85,6 +89,7 @@ def register(app: web.Application, backend: Any, bot_token: str, page: Path) -> 
     """Serve the Mini App page and its API on ``app``."""
     api_limit = InteractionLimiter(capacity=90, period=60)
     scan_limit = InteractionLimiter(capacity=20, period=60)
+    recovery_limit = InteractionLimiter(capacity=12, period=60)
     media_limit = InteractionLimiter(capacity=120, period=60)
 
     async def serve_page(_: web.Request) -> web.StreamResponse:
@@ -128,6 +133,8 @@ def register(app: web.Application, backend: Any, bot_token: str, page: Path) -> 
                 raise
             except NotConnected as exc:
                 return _json_error(409, "not_connected", str(exc))
+            except UserError as exc:
+                return _json_error(422, "user", str(exc))
             except TelegramTemporaryError as exc:
                 log.warning("Mini App: temporary failure (%s)", type(exc).__name__)
                 return _json_error(503, "unavailable")
@@ -211,7 +218,41 @@ def register(app: web.Application, backend: Any, bot_token: str, page: Path) -> 
             return _json_error(403, "not_admin")
         return {"groups": await backend.groups(owner)}
 
+    def chat_id(value: Any) -> int:
+        if type(value) is not int or abs(value) > 10**15:
+            raise ValueError("chat")
+        return value
+
+    def short_text(value: Any, limit: int) -> str:
+        if not isinstance(value, str) or not value.strip() or len(value) > limit:
+            raise ValueError("text")
+        return value.strip()
+
+    # Channel/group recovery is open without the channel gate: a person locked out of a
+    # hijacked chat must never be blocked by a subscription check.
+    async def get_recovery(request: web.Request, owner: int, user: dict[str, Any]) -> dict[str, Any]:
+        return await backend.recovery_list(owner)
+
+    async def post_recovery(request: web.Request, owner: int, user: dict[str, Any]) -> dict[str, Any]:
+        body = await read_json(request)
+        action = body.get("action")
+        if action == "connect":
+            if body.get("mode") not in ("basic", "full"):
+                raise ValueError("mode")
+            return await backend.recovery_connect(owner, short_text(body.get("chat"), 128), body["mode"])
+        if action == "restore":
+            return await backend.recovery_restore(owner, chat_id(body.get("chat")), short_text(body.get("code"), 128))
+        if action in ("backup_create", "backup_revoke"):
+            return await backend.recovery_backup(owner, chat_id(body.get("chat")), action == "backup_create")
+        if action == "use_backup":
+            return await backend.recovery_use_backup(owner, short_text(body.get("key"), 128))
+        if action == "picker":
+            return await backend.recovery_picker(owner)
+        raise ValueError("action")
+
     app.router.add_get(PAGE_PATH, serve_page)
+    app.router.add_get(API_PREFIX + "recovery", endpoint(get_recovery, gated=False))
+    app.router.add_post(API_PREFIX + "recovery", endpoint(post_recovery, gated=False, limiter=recovery_limit))
     app.router.add_get(API_PREFIX + "state", endpoint(get_state, gated=False))
     app.router.add_put(API_PREFIX + "settings", endpoint(put_setting, gated=False))
     app.router.add_put(API_PREFIX + "lang", endpoint(put_language, gated=False))

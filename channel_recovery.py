@@ -57,6 +57,211 @@ async def send_secret(api, chat_id, text, keyboard=None, ttl=None):
     task.add_done_callback(_SECRET_CLEANUP_TASKS.discard)
 
 
+class RecoveryError(ValueError):
+    """A recovery step was refused; the message is safe to show to the user (Uzbek)."""
+
+
+def _log(db, chat, owner, action):
+    db([("INSERT INTO qalqon_recovery_log VALUES(%s,%s,%s,%s)", (chat, owner, action, time.time()))])
+
+
+async def _eligibility(api, db, chat, owner):
+    """The registered owner must still be the creator and the bot must be able to promote/invite."""
+    admins = await api("getChatAdministrators", {"chat_id": chat})
+    creators = [a["user"]["id"] for a in admins if a["status"] == "creator"]
+    if creators and creators != [owner]:
+        db([("UPDATE qalqon_recovery SET enabled=FALSE, invite=NULL, expires=0 WHERE chat=%s", (chat,))])
+        _log(db, chat, owner, "ownership_changed")
+        raise RecoveryError("Kanal yoki guruh egasi almashgan. Oldingi tiklash ruxsati bekor qilindi.")
+    bot = await api("getMe", {})
+    member = await api("getChatMember", {"chat_id": chat, "user_id": bot["id"]})
+    if member["status"] != "administrator" or not member.get("can_promote_members") or not member.get("can_invite_users"):
+        raise RecoveryError("Botga administrator qo‘shish va foydalanuvchi taklif qilish huquqlarini bering.")
+    return member
+
+
+async def _backup_check(api, chat, original):
+    admins = await api("getChatAdministrators", {"chat_id": chat})
+    creators = [a["user"]["id"] for a in admins if a["status"] == "creator"]
+    # A deleted creator may be absent; a different visible creator must block recovery.
+    if creators and creators != [original]:
+        raise RecoveryError("Kanal yoki guruh egasini tasdiqlab bo‘lmadi yoki egasi o‘zgargan. Xavfsizlik uchun tiklash to‘xtatildi.")
+    bot = await api("getMe", {})
+    member = await api("getChatMember", {"chat_id": chat, "user_id": bot["id"]})
+    if member.get("status") != "administrator" or not member.get("can_promote_members") or not member.get("can_invite_users"):
+        raise RecoveryError("Botga administrator qo‘shish va taklif qilish huquqlarini bering.")
+    return member
+
+
+def parse_chat_ref(value):
+    """@username, t.me link or numeric id -> getChat argument."""
+    value = str(value).strip()
+    if value.startswith(("https://t.me/", "http://t.me/", "t.me/")):
+        value = "@" + urlsplit(value if "://" in value else "https://" + value).path.strip("/").split("/")[0]
+    if value.lstrip("-").isdigit():
+        return int(value)
+    if value.startswith("@") and 2 <= len(value) <= 33:
+        return value
+    raise RecoveryError("Kanal yoki guruhni @nomi, havolasi yoki raqamli ID’si bilan kiriting.")
+
+
+async def inspect_chat(api, db, owner, chat_ref):
+    """Validate that ``owner`` may connect this chat. Returns (info, bot_member, is_group)."""
+    info = await api("getChat", {"chat_id": chat_ref})
+    if info["type"] == "group":
+        raise RecoveryError("Bu oddiy guruh. Telegram bot orqali admin tayinlash superguruhda ishlaydi. Guruhni superguruhga o‘tkazgach, uni qayta tanlang.")
+    if info["type"] not in {"channel", "supergroup"}:
+        raise RecoveryError("Kanal yoki superguruhni tanlang.")
+    actual = await api("getChatMember", {"chat_id": info["id"], "user_id": owner})
+    if actual["status"] != "creator":
+        raise RecoveryError("Kanal yoki guruhni faqat uning hozirgi egasi ulashi mumkin.")
+    member = await _eligibility(api, db, info["id"], owner)
+    return info, member, info["type"] == "supergroup"
+
+
+async def connect(api, db, owner, chat_ref, mode):
+    """Register a chat for recovery; returns the one-time recovery code (shown once, stored hashed)."""
+    if mode not in {"basic", "full"}:
+        raise RecoveryError("Huquqlar turini tanlang.")
+    info, member, is_group = await inspect_chat(api, db, owner, chat_ref)
+    available_rights = GROUP_RIGHTS if is_group else RIGHTS
+    basic_rights = ("can_delete_messages", "can_pin_messages") if is_group else RIGHTS[:2]
+    rights = [k for k in (available_rights if mode == "full" else basic_rights) if member.get(k)]
+    if not rights:
+        raise RecoveryError("Botga tanlangan boshqaruv huquqlarini ham bering.")
+    chat = info["id"]
+    code = secrets.token_urlsafe(24)
+    digest = hashlib.sha256(code.encode()).hexdigest()
+    db([("INSERT INTO qalqon_recovery(chat,owner,title,digest,rights) VALUES(%s,%s,%s,%s,%s) ON CONFLICT(chat) DO UPDATE SET owner=excluded.owner,title=excluded.title,digest=excluded.digest,rights=excluded.rights,enabled=TRUE,failures=0,locked_until=0,invite=NULL,expires=0", (chat, owner, info["title"], digest, json.dumps(rights))), ("DELETE FROM qalqon_recovery_backup WHERE chat=%s", (chat,))])
+    _log(db, chat, owner, "registered")
+    return {"chat": chat, "title": info["title"], "code": code, "group": is_group}
+
+
+async def restore(api, db, owner, chat, code):
+    """Same-account recovery with the owner's code. Status: owner | promoted | invite."""
+    rows = db([("SELECT digest,rights,locked_until FROM qalqon_recovery WHERE chat=%s AND owner=%s AND enabled=TRUE", (chat, owner))])
+    if not rows:
+        raise RecoveryError("Bu akkaunt uchun faol tiklash ruxsati topilmadi.")
+    digest, rights, locked = rows[0]
+    if locked > time.time():
+        raise RecoveryError("Urinishlar ko‘paydi. 15 daqiqadan so‘ng qayta urining.")
+    if not hmac.compare_digest(digest, hashlib.sha256(str(code).encode()).hexdigest()):
+        db([("UPDATE qalqon_recovery SET failures=failures+1,locked_until=CASE WHEN failures>=4 THEN %s ELSE locked_until END WHERE chat=%s", (time.time()+900, chat))])
+        _log(db, chat, owner, "code_rejected")
+        raise RecoveryError("Tiklash kodi noto‘g‘ri.")
+    member = await _eligibility(api, db, chat, owner)
+    current = await api("getChatMember", {"chat_id": chat, "user_id": owner})
+    if current["status"] == "creator":
+        return {"status": "owner"}
+    if current["status"] == "kicked":
+        raise RecoveryError("Bu suhbatda bloklangansiz. Hozirgi boshqaruvchi blokni olib tashlashi kerak.")
+    if current["status"] in {"member", "administrator"}:
+        granted = {key: True for key in json.loads(rights) if member.get(key)}
+        await api("promoteChatMember", {"chat_id": chat, "user_id": owner, **granted})
+        _log(db, chat, owner, "administrator_restored")
+        return {"status": "promoted"}
+    expires = int(time.time()) + 600
+    link = await api("createChatInviteLink", {"chat_id": chat, "expire_date": expires, "creates_join_request": True, "name": "Qalqon recovery"})
+    db([("UPDATE qalqon_recovery SET invite=%s,expires=%s,failures=0,locked_until=0 WHERE chat=%s AND owner=%s", (link["invite_link"], expires, chat, owner))])
+    _log(db, chat, owner, "invite_created")
+    return {"status": "invite", "invite": link["invite_link"]}
+
+
+async def _backup_owner_check(api, db, actor, chat):
+    rows = db([("SELECT owner FROM qalqon_recovery WHERE chat=%s AND owner=%s AND enabled=TRUE", (chat, actor))])
+    if not rows:
+        raise RecoveryError("Avval kanal yoki guruhni egasi sifatida ulang.")
+    actual = await api("getChatMember", {"chat_id": chat, "user_id": actor})
+    if actual.get("status") != "creator":
+        raise RecoveryError("Zaxira kalitni faqat kanal yoki guruhning hozirgi egasi yaratishi mumkin.")
+    await _backup_check(api, chat, actor)
+
+
+async def create_backup(api, db, actor, chat):
+    """New bearer key for another account; replaces any previous key for this chat."""
+    await _backup_owner_check(api, db, actor, chat)
+    key = "QALQON_" + secrets.token_urlsafe(32)
+    digest = hashlib.sha256(key.encode()).hexdigest()
+    db([("INSERT INTO qalqon_recovery_backup(chat,owner,digest) VALUES(%s,%s,%s) ON CONFLICT(chat) DO UPDATE SET owner=excluded.owner,digest=excluded.digest,claimant=NULL,claim_until=0,invite=NULL,used=FALSE", (chat, actor, digest))])
+    return key
+
+
+async def revoke_backup(api, db, actor, chat):
+    await _backup_owner_check(api, db, actor, chat)
+    db([("DELETE FROM qalqon_recovery_backup WHERE chat=%s AND owner=%s", (chat, actor))])
+
+
+async def use_backup(api, db, actor, key):
+    """Recover with a backup key from any account. Status: promoted | invite."""
+    key = str(key).strip()
+    if not key.startswith("QALQON_"):
+        raise RecoveryError("Bu zaxira kalitga o‘xshamaydi. Boshqa akkauntdan kirish uchun QALQON_ bilan boshlanadigan kalit kerak.")
+    now = time.time()
+    db([("INSERT INTO qalqon_recovery_backup_attempt(actor) VALUES(%s) ON CONFLICT(actor) DO NOTHING", (actor,))])
+    attempts = db([("SELECT locked_until FROM qalqon_recovery_backup_attempt WHERE actor=%s", (actor,))])
+    if attempts and attempts[0][0] > now:
+        raise RecoveryError("Juda ko‘p urinish. 15 daqiqadan keyin qayta urinib ko‘ring.")
+    digest = hashlib.sha256(key.encode()).hexdigest()
+    rows = db([("SELECT b.chat,b.owner,r.rights FROM qalqon_recovery_backup b JOIN qalqon_recovery r ON r.chat=b.chat AND r.owner=b.owner WHERE b.digest=%s AND b.used=FALSE AND r.enabled=TRUE", (digest,))])
+    if not rows:
+        db([("UPDATE qalqon_recovery_backup_attempt SET failures=failures+1,locked_until=CASE WHEN failures>=4 THEN %s ELSE locked_until END WHERE actor=%s", (now+900, actor))])
+        raise RecoveryError("Kalit noto‘g‘ri yoki ishlatilgan.")
+    chat, original, rights = rows[0]
+    member = await _backup_check(api, chat, original)
+    claimed = db([("UPDATE qalqon_recovery_backup SET claimant=%s,claim_until=%s WHERE chat=%s AND digest=%s AND used=FALSE AND (claimant IS NULL OR claimant=%s OR claim_until<%s) RETURNING chat", (actor, now+600, chat, digest, actor, now))])
+    if not claimed:
+        raise RecoveryError("Kalit bilan boshqa tiklash jarayoni boshlangan. Keyinroq urining.")
+    current = await api("getChatMember", {"chat_id": chat, "user_id": actor})
+    if current.get("status") == "kicked":
+        raise RecoveryError("Akkaunt bloklangan. Amaldagi administrator blokni olib tashlashi kerak.")
+    if current.get("status") in {"member", "administrator", "creator"}:
+        if current.get("status") == "member":
+            granted = {k: True for k in json.loads(rights) if member.get(k)}
+            if not granted:
+                raise RecoveryError("Botda tanlangan admin huquqlari qolmagan.")
+            await api("promoteChatMember", {"chat_id": chat, "user_id": actor, **granted})
+        db([("UPDATE qalqon_recovery_backup SET used=TRUE,invite=NULL WHERE chat=%s AND claimant=%s", (chat, actor))])
+        return {"status": "promoted", "chat": chat}
+    link = await api("createChatInviteLink", {"chat_id": chat, "expire_date": int(now)+600, "creates_join_request": True, "name": "Qalqon backup"})
+    saved = db([("UPDATE qalqon_recovery_backup SET invite=%s WHERE chat=%s AND digest=%s AND claimant=%s AND used=FALSE RETURNING chat", (link["invite_link"], chat, digest, actor))])
+    if not saved:
+        raise RecoveryError("Kalit bekor qilingan. Qayta sozlash kerak.")
+    db([("UPDATE qalqon_recovery_backup_attempt SET failures=0,locked_until=0 WHERE actor=%s", (actor,))])
+    return {"status": "invite", "invite": link["invite_link"], "chat": chat}
+
+
+def list_chats(db, owner):
+    rows = db([("SELECT r.chat,r.title,r.enabled,(SELECT COUNT(*) FROM qalqon_recovery_backup b WHERE b.chat=r.chat AND b.owner=r.owner AND b.used=FALSE) FROM qalqon_recovery r WHERE r.owner=%s ORDER BY r.chat LIMIT 40", (owner,))])
+    return [{"chat": int(chat), "title": str(title), "enabled": bool(enabled), "backup": bool(backup)} for chat, title, enabled, backup in rows]
+
+
+def start_chat_picker(db, owner):
+    """Put the owner's bot chat into the 'choose a channel' step (used by the Mini App)."""
+    db(SCHEMA)
+    db([("INSERT INTO qalqon_recovery_dialog VALUES(%s,%s,%s,%s) ON CONFLICT(owner) DO UPDATE SET stage=excluded.stage,chat=excluded.chat,expires=excluded.expires", (owner, "channel", None, time.time()+900))])
+
+
+PICKER_TEXT = "1. Qalqon botni kanal yoki guruhingizga admin qiling.\n2. «Administrator qo‘shish» va «Taklif qilish» huquqlarini yoqing.\n3. Pastdagi tugmadan kanal yoki guruhingizni tanlang.\n\nYoki kanal havolasini yuboring, yoxud kanaldagi postni shu yerga forward qiling."
+PICKER_KEYBOARD = {
+    "keyboard": [
+        [{"text": "📢 Kanalni tanlash", "request_chat": {"request_id": 7351, "chat_is_channel": True, "chat_is_created": True, "request_title": True}}],
+        [{"text": "👥 Guruhni tanlash", "request_chat": {"request_id": 7352, "chat_is_channel": False, "chat_is_created": True, "request_title": True}}],
+        ["❌ Bekor qilish"]],
+    "resize_keyboard": True, "one_time_keyboard": True}
+
+
+def code_message(result):
+    return (f"🔐 Shu akkaunt uchun tiklash kodi\n{result['code']}\n\nKanal/guruh ID\n{result['chat']}\n\n"
+            "Bu kod faqat shu akkaunt uchun. Boshqa akkauntdan tiklash uchun alohida zaxira kalit yarating. "
+            "Kanal yoki guruh butunlay o‘chirilsa tiklash ishlamaydi.")
+
+
+def backup_message(key):
+    return ("🔐 Boshqa akkaunt uchun zaxira kalit:\n" + key + "\n\nQALQON_ bilan boshlangan kalitni to‘liq nusxalab, "
+            "Telegramdan tashqarida xavfsiz saqlang. Bu kalitni bilgan odam boshqa akkauntdan admin bo‘lishi mumkin. "
+            "Yangi kalit yaratsangiz, eskisi bekor bo‘ladi. Kanalni boshqa kishiga topshirishdan avval kalitni bekor qiling.")
+
+
 async def handle_core(update, api, db):
     message = update.get("message") or {}
     query = update.get("callback_query") or {}
@@ -81,22 +286,6 @@ async def handle_core(update, api, db):
         return True
     db(SCHEMA)
 
-    def log(chat, owner, action):
-        db([("INSERT INTO qalqon_recovery_log VALUES(%s,%s,%s,%s)", (chat, owner, action, time.time()))])
-
-    async def eligibility(chat, owner):
-        admins = await api("getChatAdministrators", {"chat_id": chat})
-        creators = [a["user"]["id"] for a in admins if a["status"] == "creator"]
-        if creators and creators != [owner]:
-            db([("UPDATE qalqon_recovery SET enabled=FALSE, invite=NULL, expires=0 WHERE chat=%s", (chat,))])
-            log(chat, owner, "ownership_changed")
-            raise ValueError("Kanal yoki guruh egasi almashgan. Oldingi tiklash ruxsati bekor qilindi.")
-        bot = await api("getMe", {})
-        member = await api("getChatMember", {"chat_id": chat, "user_id": bot["id"]})
-        if member["status"] != "administrator" or not member.get("can_promote_members") or not member.get("can_invite_users"):
-            raise ValueError("Botga administrator qo‘shish va foydalanuvchi taklif qilish huquqlarini bering.")
-        return member
-
     if event:
         chat = event["chat"]["id"]
         rows = db([("SELECT owner,rights,invite,expires FROM qalqon_recovery WHERE chat=%s AND enabled=TRUE", (chat,))])
@@ -107,7 +296,7 @@ async def handle_core(update, api, db):
             new = event["new_chat_member"]
             if new["status"] != "administrator" or not new.get("can_promote_members") or not new.get("can_invite_users"):
                 db([("UPDATE qalqon_recovery SET invite=NULL,expires=0 WHERE chat=%s", (chat,))])
-                log(chat, owner, "bot_rights_lost")
+                _log(db, chat, owner, "bot_rights_lost")
                 await tell(owner, "⚠️ Qaytish imkoniyati o‘chdi. Botning admin huquqlarini tekshiring.")
             return True
         if event.get("invite_link", {}).get("invite_link") != invite or not invite:
@@ -117,12 +306,12 @@ async def handle_core(update, api, db):
             await api("declineChatJoinRequest", {"chat_id": chat, "user_id": applicant})
             return True
         try:
-            member = await eligibility(chat, owner)
+            member = await _eligibility(api, db, chat, owner)
             await api("approveChatJoinRequest", {"chat_id": chat, "user_id": owner})
             granted = {key: True for key in json.loads(rights) if member.get(key)}
             await api("promoteChatMember", {"chat_id": chat, "user_id": owner, **granted})
             db([("UPDATE qalqon_recovery SET invite=NULL,expires=0 WHERE chat=%s", (chat,))])
-            log(chat, owner, "administrator_restored")
+            _log(db, chat, owner, "administrator_restored")
             db([("DELETE FROM qalqon_recovery_dialog WHERE owner=%s", (owner,))])
             await tell(owner, "✅ Qaytdingiz. Tanlangan admin huquqlari berildi.")
             await api("revokeChatInviteLink", {"chat_id": chat, "invite_link": invite})
@@ -142,79 +331,36 @@ async def handle_core(update, api, db):
             await tell(owner, "🔑 Kanal yoki guruhga qaytish\n\nBotni kanal yoki guruhingizga admin qiling. Administrator qo‘shish va taklif qilish huquqlarini bering.\n\nUlash uchun yuboring\n/kanal @kanal_nomi\nYopiq kanal uchun raqamli kanal ID’sini kiriting.\n\nTiklash uchun\n/tiklash KANAL_ID MAXFIY_KOD\n\n" + "\n".join(lines))
             return True
         if text.startswith("/kanal ") or data.startswith("recover:"):
-            mode = "basic"
             if data:
                 _, mode, chat = data.split(":")
-                chat = int(chat)
-            else:
-                chat = text.split(maxsplit=1)[1].strip()
-                chat = int(chat) if chat.lstrip("-").isdigit() else chat
-            info = await api("getChat", {"chat_id": chat})
-            if info["type"] == "group":
-                raise ValueError("Bu oddiy guruh. Telegram bot orqali admin tayinlash superguruhda ishlaydi. Guruhni superguruhga o‘tkazgach, uni qayta tanlang.")
-            if info["type"] not in {"channel", "supergroup"}:
-                raise ValueError("Kanal yoki superguruhni tanlang.")
-            is_group = info["type"] == "supergroup"
-            available_rights = GROUP_RIGHTS if is_group else RIGHTS
-            basic_rights = ("can_delete_messages", "can_pin_messages") if is_group else RIGHTS[:2]
+                if mode not in {"basic", "full"}:
+                    return True
+                result = await connect(api, db, owner, int(chat), mode)
+                await send_secret(api, owner, code_message(result))
+                db([("DELETE FROM qalqon_recovery_dialog WHERE owner=%s", (owner,))])
+                await tell(owner, "✅ Kanal yoki guruh ulandi. Boshqa akkauntdan qaytish uchun hozir zaxira kalit yarating.", [[{"text": "🔐 Zaxira kalit yaratish", "callback_data": f"backup:create:{result['chat']}"}], [{"text": "Kanallarim va guruhlarim", "callback_data": "recovery:list"}]])
+                return True
+            chat = text.split(maxsplit=1)[1].strip()
+            chat = int(chat) if chat.lstrip("-").isdigit() else chat
+            info, _, is_group = await inspect_chat(api, db, owner, chat)
             basic_label = "Xabar o‘chirish va mahkamlash" if is_group else "Post joylash va tahrirlash"
-            chat = info["id"]
-            actual = await api("getChatMember", {"chat_id": chat, "user_id": owner})
-            if actual["status"] != "creator":
-                raise ValueError("Kanal yoki guruhni faqat uning hozirgi egasi ulashi mumkin.")
-            member = await eligibility(chat, owner)
-            if not data:
-                await tell(owner, "Tiklanganda qaytariladigan huquqlarni tanlang.", [
-                    [{"text": basic_label, "callback_data": f"recover:basic:{chat}"}],
-                    [{"text": "Botdagi barcha admin huquqlari", "callback_data": f"recover:full:{chat}"}]])
-                return True
-            if mode not in {"basic", "full"}:
-                return True
-            rights = [k for k in (available_rights if mode == "full" else basic_rights) if member.get(k)]
-            if not rights:
-                raise ValueError("Botga tanlangan boshqaruv huquqlarini ham bering.")
-            code = secrets.token_urlsafe(24)
-            digest = hashlib.sha256(code.encode()).hexdigest()
-            await send_secret(api, owner, f"🔐 Shu akkaunt uchun tiklash kodi\n{code}\n\nKanal/guruh ID\n{chat}\n\nBu kod faqat shu akkaunt uchun. Boshqa akkauntdan tiklash uchun alohida zaxira kalit yarating. Kanal yoki guruh butunlay o‘chirilsa tiklash ishlamaydi.")
-            db([("INSERT INTO qalqon_recovery(chat,owner,title,digest,rights) VALUES(%s,%s,%s,%s,%s) ON CONFLICT(chat) DO UPDATE SET owner=excluded.owner,title=excluded.title,digest=excluded.digest,rights=excluded.rights,enabled=TRUE,failures=0,locked_until=0,invite=NULL,expires=0", (chat,owner,info["title"],digest,json.dumps(rights))), ("DELETE FROM qalqon_recovery_backup WHERE chat=%s", (chat,))])
-            log(chat, owner, "registered")
-            db([("DELETE FROM qalqon_recovery_dialog WHERE owner=%s", (owner,))])
-            await tell(owner, "✅ Kanal yoki guruh ulandi. Boshqa akkauntdan qaytish uchun hozir zaxira kalit yarating.", [[{"text": "🔐 Zaxira kalit yaratish", "callback_data": f"backup:create:{chat}"}], [{"text": "Kanallarim va guruhlarim", "callback_data": "recovery:list"}]])
+            await tell(owner, "Tiklanganda qaytariladigan huquqlarni tanlang.", [
+                [{"text": basic_label, "callback_data": f"recover:basic:{info['id']}"}],
+                [{"text": "Botdagi barcha admin huquqlari", "callback_data": f"recover:full:{info['id']}"}]])
             return True
         parts = text.split()
         if len(parts) != 3:
             raise ValueError("Quyidagicha yuboring\n/tiklash KANAL_ID MAXFIY_KOD")
         chat = int(parts[1])
-        rows = db([("SELECT digest,rights,locked_until FROM qalqon_recovery WHERE chat=%s AND owner=%s AND enabled=TRUE", (chat, owner))])
-        if not rows:
-            raise ValueError("Bu akkaunt uchun faol tiklash ruxsati topilmadi.")
-        digest, rights, locked = rows[0]
-        if locked > time.time():
-            raise ValueError("Urinishlar ko‘paydi. 15 daqiqadan so‘ng qayta urining.")
-        if not hmac.compare_digest(digest, hashlib.sha256(parts[2].encode()).hexdigest()):
-            db([("UPDATE qalqon_recovery SET failures=failures+1,locked_until=CASE WHEN failures>=4 THEN %s ELSE locked_until END WHERE chat=%s", (time.time()+900,chat))])
-            log(chat, owner, "code_rejected")
-            raise ValueError("Tiklash kodi noto‘g‘ri.")
-        member = await eligibility(chat, owner)
-        current = await api("getChatMember", {"chat_id": chat, "user_id": owner})
-        if current["status"] == "creator":
+        result = await restore(api, db, owner, chat, parts[2])
+        if result["status"] == "owner":
             await tell(owner, "Siz bu suhbat egasisiz. Adminlikni tiklash talab qilinmaydi.")
             return True
-        if current["status"] == "kicked":
-            raise ValueError("Bu suhbatda bloklangansiz. Hozirgi boshqaruvchi blokni olib tashlashi kerak.")
-        if current["status"] in {"member", "administrator"}:
-            granted = {key: True for key in json.loads(rights) if member.get(key)}
-            await api("promoteChatMember", {"chat_id": chat, "user_id": owner, **granted})
-            log(chat, owner, "administrator_restored")
-            db([("DELETE FROM qalqon_recovery_dialog WHERE owner=%s", (owner,))])
+        db([("DELETE FROM qalqon_recovery_dialog WHERE owner=%s", (owner,))])
+        if result["status"] == "promoted":
             await tell(owner, "✅ Administrator huquqlari qaytarildi.")
         else:
-            expires = int(time.time()) + 600
-            link = await api("createChatInviteLink", {"chat_id": chat, "expire_date": expires, "creates_join_request": True, "name": "Qalqon recovery"})
-            db([("UPDATE qalqon_recovery SET invite=%s,expires=%s,failures=0,locked_until=0 WHERE chat=%s AND owner=%s", (link["invite_link"],expires,chat,owner))])
-            log(chat, owner, "invite_created")
-            db([("DELETE FROM qalqon_recovery_dialog WHERE owner=%s", (owner,))])
-            await tell(owner, "Havola 10 daqiqa amal qiladi. Kirish so‘rovini yuboring.", [[{"text":"Qayta kirish","url":link["invite_link"]}]])
+            await tell(owner, "Havola 10 daqiqa amal qiladi. Kirish so‘rovini yuboring.", [[{"text":"Qayta kirish","url":result["invite"]}]])
     except ValueError as exc:
         await tell(owner, str(exc) if not str(exc).startswith("invalid literal") else "Kanal/guruh ID raqam bo‘lishi kerak.")
     except KeyError:
@@ -264,18 +410,6 @@ async def handle_backup(update, api, db):
             payload["reply_markup"] = {"inline_keyboard":rows}
         await api("sendMessage", payload)
 
-    async def check(chat, original):
-        admins = await api("getChatAdministrators", {"chat_id":chat})
-        creators = [a["user"]["id"] for a in admins if a["status"] == "creator"]
-        # A deleted creator may be absent; a different visible creator must block recovery.
-        if creators and creators != [original]:
-            raise ValueError("Kanal yoki guruh egasini tasdiqlab bo‘lmadi yoki egasi o‘zgargan. Xavfsizlik uchun tiklash to‘xtatildi.")
-        bot = await api("getMe", {})
-        member = await api("getChatMember", {"chat_id":chat,"user_id":bot["id"]})
-        if member.get("status") != "administrator" or not member.get("can_promote_members") or not member.get("can_invite_users"):
-            raise ValueError("Botga administrator qo‘shish va taklif qilish huquqlarini bering.")
-        return member
-
     try:
         if query:
             await api("answerCallbackQuery", {"callback_query_id":query["id"]})
@@ -285,21 +419,12 @@ async def handle_backup(update, api, db):
             return True
         if data.startswith(("backup:create:", "backup:revoke:")):
             chat = int(data.rsplit(":",1)[1])
-            rows = db([("SELECT owner FROM qalqon_recovery WHERE chat=%s AND owner=%s AND enabled=TRUE",(chat,actor))])
-            if not rows:
-                raise ValueError("Avval kanal yoki guruhni egasi sifatida ulang.")
-            actual = await api("getChatMember", {"chat_id":chat,"user_id":actor})
-            if actual.get("status") != "creator":
-                raise ValueError("Zaxira kalitni faqat kanal yoki guruhning hozirgi egasi yaratishi mumkin.")
-            await check(chat,actor)
             if data.startswith("backup:revoke:"):
-                db([("DELETE FROM qalqon_recovery_backup WHERE chat=%s AND owner=%s",(chat,actor))])
+                await revoke_backup(api, db, actor, chat)
                 await send(actor,"✅ Zaxira kalit bekor qilindi.")
                 return True
-            key = "QALQON_" + secrets.token_urlsafe(32)
-            digest = hashlib.sha256(key.encode()).hexdigest()
-            db([("INSERT INTO qalqon_recovery_backup(chat,owner,digest) VALUES(%s,%s,%s) ON CONFLICT(chat) DO UPDATE SET owner=excluded.owner,digest=excluded.digest,claimant=NULL,claim_until=0,invite=NULL,used=FALSE",(chat,actor,digest))])
-            await send_secret(api, actor,"🔐 Boshqa akkaunt uchun zaxira kalit:\n"+key+"\n\nQALQON_ bilan boshlangan kalitni to‘liq nusxalab, Telegramdan tashqarida xavfsiz saqlang. Bu kalitni bilgan odam boshqa akkauntdan admin bo‘lishi mumkin. Yangi kalit yaratsangiz, eskisi bekor bo‘ladi. Kanalni boshqa kishiga topshirishdan avval kalitni bekor qiling.")
+            key = await create_backup(api, db, actor, chat)
+            await send_secret(api, actor, backup_message(key))
             return True
         if receiving:
             key = (message.get("text") or "").strip()
@@ -316,45 +441,18 @@ async def handle_backup(update, api, db):
             if not key.startswith("QALQON_"):
                 await send(actor,"⚠️ Bu zaxira kalitga o‘xshamaydi. Boshqa akkauntdan kirish uchun QALQON_ bilan boshlanadigan kalit kerak.\n\nUni kanal egasi eski akkauntda: Kanal / guruhga qaytish → Kanallarim va guruhlarim → kanalni tanlash → Zaxira kalit yaratish orqali oladi. Avvalgi qisqa kod faqat o‘sha akkaunt uchun.")
                 return True
-            now = time.time()
-            db([("INSERT INTO qalqon_recovery_backup_attempt(actor) VALUES(%s) ON CONFLICT(actor) DO NOTHING",(actor,))])
-            attempts = db([("SELECT locked_until FROM qalqon_recovery_backup_attempt WHERE actor=%s",(actor,))])
-            if attempts and attempts[0][0] > now:
-                raise ValueError("Juda ko‘p urinish. 15 daqiqadan keyin qayta urinib ko‘ring.")
-            digest = hashlib.sha256(key.encode()).hexdigest()
-            rows = db([("SELECT b.chat,b.owner,r.rights FROM qalqon_recovery_backup b JOIN qalqon_recovery r ON r.chat=b.chat AND r.owner=b.owner WHERE b.digest=%s AND b.used=FALSE AND r.enabled=TRUE",(digest,))])
-            if not rows:
-                db([("UPDATE qalqon_recovery_backup_attempt SET failures=failures+1,locked_until=CASE WHEN failures>=4 THEN %s ELSE locked_until END WHERE actor=%s",(now+900,actor))])
-                raise ValueError("Kalit noto‘g‘ri yoki ishlatilgan.")
-            chat,original,rights = rows[0]
-            member = await check(chat,original)
-            claimed = db([("UPDATE qalqon_recovery_backup SET claimant=%s,claim_until=%s WHERE chat=%s AND digest=%s AND used=FALSE AND (claimant IS NULL OR claimant=%s OR claim_until<%s) RETURNING chat",(actor,now+600,chat,digest,actor,now))])
-            if not claimed:
-                raise ValueError("Kalit bilan boshqa tiklash jarayoni boshlangan. Keyinroq urining.")
-            current = await api("getChatMember", {"chat_id":chat,"user_id":actor})
-            if current.get("status") == "kicked":
-                raise ValueError("Akkaunt bloklangan. Amaldagi administrator blokni olib tashlashi kerak.")
-            if current.get("status") in {"member","administrator","creator"}:
-                if current.get("status") == "member":
-                    granted = {k:True for k in json.loads(rights) if member.get(k)}
-                    if not granted:
-                        raise ValueError("Botda tanlangan admin huquqlari qolmagan.")
-                    await api("promoteChatMember", {"chat_id":chat,"user_id":actor,**granted})
-                db([("UPDATE qalqon_recovery_backup SET used=TRUE,invite=NULL WHERE chat=%s AND claimant=%s",(chat,actor)),("DELETE FROM qalqon_recovery_dialog WHERE owner=%s",(actor,))])
+            result = await use_backup(api, db, actor, key)
+            db([("DELETE FROM qalqon_recovery_dialog WHERE owner=%s",(actor,))])
+            if result["status"] == "promoted":
                 await send(actor,"✅ Kanal yoki guruhga administrator sifatida kirishingiz tayyor. Kalit ishlatildi.")
-                return True
-            link = await api("createChatInviteLink", {"chat_id":chat,"expire_date":int(now)+600,"creates_join_request":True,"name":"Qalqon backup"})
-            saved = db([("UPDATE qalqon_recovery_backup SET invite=%s WHERE chat=%s AND digest=%s AND claimant=%s AND used=FALSE RETURNING chat",(link["invite_link"],chat,digest,actor))])
-            if not saved:
-                raise ValueError("Kalit bekor qilingan. Qayta sozlash kerak.")
-            db([("DELETE FROM qalqon_recovery_dialog WHERE owner=%s",(actor,)),("UPDATE qalqon_recovery_backup_attempt SET failures=0,locked_until=0 WHERE actor=%s",(actor,))])
-            await send(actor,"Havolani bosing va kirish so‘rovini yuboring. Havola 10 daqiqa amal qiladi.",[[{"text":"Kanal / guruhga kirish","url":link["invite_link"]}]])
+            else:
+                await send(actor,"Havolani bosing va kirish so‘rovini yuboring. Havola 10 daqiqa amal qiladi.",[[{"text":"Kanal / guruhga kirish","url":result["invite"]}]])
             return True
         if event:
             rows = db([("SELECT rights FROM qalqon_recovery WHERE chat=%s AND owner=%s AND enabled=TRUE",(chat,original))])
             if not rows:
                 raise ValueError("Tiklash ruxsati bekor qilingan.")
-            member = await check(chat,original)
+            member = await _backup_check(api, chat, original)
             granted = {k:True for k in json.loads(rows[0][0]) if member.get(k)}
             if not granted:
                 raise ValueError("Botda tanlangan admin huquqlari qolmagan.")
@@ -429,12 +527,7 @@ async def handle(update, api, db):
             return True
         if data == "recovery:add":
             stage("channel")
-            await send("1. Qalqon botni kanal yoki guruhingizga admin qiling.\n2. «Administrator qo‘shish» va «Taklif qilish» huquqlarini yoqing.\n3. Pastdagi tugmadan kanal yoki guruhingizni tanlang.\n\nYoki kanal havolasini yuboring, yoxud kanaldagi postni shu yerga forward qiling.", keyboard={
-                "keyboard":[
-                    [{"text":"📢 Kanalni tanlash","request_chat":{"request_id":7351,"chat_is_channel":True,"chat_is_created":True,"request_title":True}}],
-                    [{"text":"👥 Guruhni tanlash","request_chat":{"request_id":7352,"chat_is_channel":False,"chat_is_created":True,"request_title":True}}],
-                    ["❌ Bekor qilish"]],
-                "resize_keyboard":True,"one_time_keyboard":True})
+            await send(PICKER_TEXT, keyboard=PICKER_KEYBOARD)
             return True
         if data == "recovery:list":
             rows = db([("SELECT chat,title,enabled FROM qalqon_recovery WHERE owner=%s ORDER BY chat LIMIT 40",(owner,))])
