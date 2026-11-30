@@ -155,6 +155,11 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await client.put("/app/api/groups", json={"chat_id": 6, "mode": "off"}, headers=headers)).status, 403)
         self.assertEqual((await client.put("/app/api/groups", json={"chat_id": 5, "mode": "off"}, headers=headers)).status, 200)
 
+    async def test_avatar_route_rejects_non_numeric_ids(self):
+        client = await self.client(FakeBackend())
+        response = await client.get("/app/api/avatar/-5", headers={"X-Telegram-Init-Data": signed(42)})
+        self.assertEqual(response.status, 404)
+
     async def test_missing_storage_is_reported_as_not_connected(self):
         client = await self.client(FakeBackend())
         response = await client.put("/app/api/settings", json={"key": "weekly", "enabled": True},
@@ -221,6 +226,31 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
     async def test_history_needs_a_business_connection(self):
         with self.assertRaises(webapp.NotConnected):
             await self.backend.set_setting(42, "history", True)
+
+    async def test_avatar_only_for_chats_in_the_owners_history(self):
+        self.store.set_history(42, True)
+        self.history.remember(42, "c", {"chat": {"id": 9}, "message_id": 1, "from": {"first_name": "Aziz"}, "text": "x"})
+        self.history.mark_deleted(42, "c", 9, [1])
+        photos = {"total_count": 1, "photos": [[{"file_id": "small", "width": 160}, {"file_id": "big", "width": 640}]]}
+        api = AsyncMock(return_value=photos)
+        image = AsyncMock(return_value=(b"\xff\xd8\xffjpeg", "image/jpeg"))
+        with patch.object(main, "api", api), patch.object(main, "telegram_image", image):
+            with self.assertRaises(web.HTTPNotFound):
+                await self.backend.avatar(42, 10)          # not in this owner's history
+            with self.assertRaises(web.HTTPNotFound):
+                await self.backend.avatar(7, 9)            # someone else's history
+            self.assertEqual(await self.backend.avatar(42, 9), (b"\xff\xd8\xffjpeg", "image/jpeg"))
+            await self.backend.avatar(42, 9)               # served from cache
+        api.assert_awaited_once_with(None, "getUserProfilePhotos", {"user_id": 9, "limit": 1})
+        self.assertEqual(image.await_args.args[1], "small")
+
+    async def test_hidden_profile_photo_falls_back_to_initials(self):
+        self.store.set_history(42, True)
+        self.history.remember(42, "c", {"chat": {"id": 9}, "message_id": 1, "from": {}, "text": "x"})
+        self.history.mark_deleted(42, "c", 9, [1])
+        with patch.object(main, "api", AsyncMock(return_value={"total_count": 0, "photos": []})):
+            with self.assertRaises(web.HTTPNotFound):
+                await self.backend.avatar(42, 9)
 
     async def test_group_mode_requires_fresh_admin_check(self):
         rules = main.group_rules.GroupRules(self.store.db)

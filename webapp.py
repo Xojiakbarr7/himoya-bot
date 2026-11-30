@@ -181,6 +181,13 @@ def register(app: web.Application, backend: Any, bot_token: str, page: Path) -> 
         body, mime = await backend.media(owner, token)
         return web.Response(body=body, content_type=mime, headers={"Cache-Control": "private, no-store"})
 
+    async def get_avatar(request: web.Request, owner: int, user: dict[str, Any]) -> web.StreamResponse:
+        raw = request.match_info["chat_id"]
+        if not re.fullmatch(r"[1-9][0-9]{0,19}", raw):
+            raise web.HTTPNotFound()
+        body, mime = await backend.avatar(owner, int(raw))
+        return web.Response(body=body, content_type=mime, headers={"Cache-Control": "private, max-age=3600"})
+
     async def get_report(request: web.Request, owner: int, user: dict[str, Any]) -> dict[str, Any]:
         days = 30 if request.query.get("days") == "30" else 7
         return await backend.report(owner, days)
@@ -211,6 +218,7 @@ def register(app: web.Application, backend: Any, bot_token: str, page: Path) -> 
     app.router.add_get(API_PREFIX + "history", endpoint(get_history))
     app.router.add_delete(API_PREFIX + "history", endpoint(delete_history, gated=False))
     app.router.add_get(API_PREFIX + "media/{token}", endpoint(get_media, limiter=media_limit))
+    app.router.add_get(API_PREFIX + "avatar/{chat_id}", endpoint(get_avatar, limiter=media_limit))
     app.router.add_get(API_PREFIX + "report", endpoint(get_report))
     app.router.add_post(API_PREFIX + "scan", endpoint(post_scan, limiter=scan_limit))
     app.router.add_get(API_PREFIX + "groups", endpoint(get_groups))

@@ -79,7 +79,8 @@ input[type=search]{padding-left:42px;height:48px;background:var(--card);border-c
 .reasons{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:14px}
 .reasons li{display:flex;gap:10px}.reasons li::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;margin-top:7px;opacity:.7}
 .host{display:flex;align-items:center;gap:10px;background:var(--input);border-radius:12px;padding:10px 12px;font-family:ui-monospace,Menlo,monospace;font-size:14px;overflow-wrap:anywhere}
-.avatar{flex:none;width:44px;height:44px;border-radius:50%;color:#fff;display:grid;place-items:center;font-weight:700;font-size:17px}
+.avatar{flex:none;width:44px;height:44px;border-radius:50%;color:#fff;display:grid;place-items:center;font-weight:700;font-size:17px;overflow:hidden}
+.avatar img{width:100%;height:100%;object-fit:cover;display:block}
 .badge{display:inline-block;min-width:20px;padding:1px 6px;border-radius:999px;background:var(--accent);color:#fff;font-size:12px;font-weight:600;text-align:center}
 .tag{padding:2px 6px;border-radius:6px;background:var(--bad-bg);color:var(--bad);font-size:11px;font-weight:700}
 .thread{background:var(--thread);border-top:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:8px}
@@ -273,6 +274,7 @@ const S = { lang: "uz", tab: "home", state: null, history: null, historyQuery: "
             report: {}, period: 7, groups: null, scanText: "", scanResult: null, busy: false, showTips: false };
 const t = () => T[S.lang] || T.uz;
 const mediaUrls = [];
+const avatarUrls = new Map();  // chat id -> blob URL ("" = no photo); kept for the whole session
 
 function applyTheme() {
   const dark = tg && tg.colorScheme === "dark";
@@ -445,7 +447,8 @@ function renderHistory() {
         <div class="meta">${svg("trash", 12, 2.2)}${esc(msg.automatic ? m.botDeleted : m.deletedAt)} · ${esc(timeText(msg.deleted || msg.sent))}</div></div>`;
     }).join("")}</div>` : "";
     return `<div class="card"><button class="row" data-chat="${esc(c.id)}" aria-expanded="${open}" style="min-height:66px">
-      <span class="avatar" style="background:${AVATAR[i % AVATAR.length]}">${esc((c.name.replace(/^@/, "")[0] || "?").toUpperCase())}</span>
+      <span class="avatar" data-avatar="${esc(c.id)}" style="background:${AVATAR[i % AVATAR.length]}">${avatarUrls.get(c.id)
+        ? `<img src="${avatarUrls.get(c.id)}" alt="">` : esc((c.name.replace(/^@/, "")[0] || "?").toUpperCase())}</span>
       <span class="grow"><span class="title" style="display:flex;gap:6px;align-items:center">${esc(c.name)}${c.auto ? `<span class="tag">${esc(m.bot)}</span>` : ""}</span>
         <span class="info" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(preview)}</span></span>
       <span style="text-align:right;flex:none"><span class="small muted" style="display:block">${esc(timeText(c.last))}</span><span class="badge" style="margin-top:5px">${c.messages.length}</span></span>
@@ -580,7 +583,7 @@ function render() {
   $("app").innerHTML = html;
   $("nav").hidden = !nav;
   if (nav) renderNav();
-  if (S.tab === "history") loadPreviews();
+  if (S.tab === "history") { loadPreviews(); loadAvatars(); }
 }
 
 async function loadState() {
@@ -597,6 +600,22 @@ async function loadTab() {
 async function refresh() {
   try { await loadState(); render(); loadTab(); }
   catch (e) { $("nav").hidden = true; $("app").innerHTML = renderError(e); }
+}
+async function loadAvatars() {
+  for (const el of document.querySelectorAll("[data-avatar]")) {
+    const id = el.dataset.avatar;
+    if (avatarUrls.has(id)) continue;
+    avatarUrls.set(id, "");
+    try {
+      const res = await fetch("/app/api/avatar/" + encodeURIComponent(id), { cache: "no-store", headers: { "X-Telegram-Init-Data": tg.initData } });
+      if (!res.ok) continue;
+      const url = URL.createObjectURL(await res.blob());
+      avatarUrls.set(id, url);
+      for (const target of document.querySelectorAll(`[data-avatar="${CSS.escape(id)}"]`)) {
+        const img = new Image(); img.alt = ""; img.src = url; target.replaceChildren(img);
+      }
+    } catch (e) {}
+  }
 }
 async function loadPreviews() {
   for (const el of document.querySelectorAll("[data-preview]")) {
