@@ -2307,6 +2307,7 @@ class MiniAppBackend:
         self.media_slots = asyncio.Semaphore(4)
         self.admin_slots = asyncio.Semaphore(5)
         self.connections: dict[int, tuple[float, dict[str, Any]]] = {}
+        self.avatars: dict[int, tuple[float, tuple[bytes, str] | None]] = {}
 
     # language -------------------------------------------------------------
     def hint_language(self, owner: int, code: Any) -> None:
@@ -2448,6 +2449,37 @@ class MiniAppBackend:
                 if isinstance(exc, TelegramTemporaryError):
                     raise
                 raise web.HTTPNotFound() from None
+
+    async def avatar(self, owner: int, chat_id: int) -> tuple[bytes, str]:
+        """Profile photo of a person in the owner's deleted-message history (private chats only)."""
+        if not self.store.history_enabled(owner) or not any(
+                int(item["chat_id"]) == chat_id for item in DELETED_HISTORY.deleted(owner)):
+            raise web.HTTPNotFound()
+        cached = self.avatars.get(chat_id)
+        if cached and cached[0] > time.monotonic():
+            if cached[1] is None:
+                raise web.HTTPNotFound()
+            return cached[1]
+        image = None
+        async with self.media_slots:
+            try:
+                photos = await api(self.session, "getUserProfilePhotos", {"user_id": chat_id, "limit": 1})
+                sizes = ((photos or {}).get("photos") or [[]])[0]
+                small = [size for size in sizes if size.get("file_id") and size.get("width", 0) <= 320]
+                if small or sizes:
+                    image = await telegram_image(self.session, (small or sizes)[-1]["file_id"], limit=512 * 1024)
+            except web.HTTPNotFound:
+                image = None
+            except TelegramAPIError as exc:
+                if isinstance(exc, TelegramTemporaryError):
+                    raise
+                image = None  # hidden by privacy settings, deleted account, or unknown user
+        if len(self.avatars) > 1000:
+            self.avatars.clear()
+        self.avatars[chat_id] = (time.monotonic() + (3600 if image else 900), image)
+        if image is None:
+            raise web.HTTPNotFound()
+        return image
 
     # report & scan --------------------------------------------------------
     async def report(self, owner: int, days: int) -> dict[str, Any]:
