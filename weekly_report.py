@@ -82,6 +82,11 @@ async def send_due_reports(
     return sent
 
 
+def is_enabled(durable: Any, owner: int) -> bool:
+    rows = durable._execute(SCHEMA + [("SELECT 1 FROM qalqon_weekly_optout WHERE owner=%s", (int(owner),))])
+    return not rows
+
+
 def set_enabled(durable: Any, owner: int, enabled: bool) -> None:
     sql = ("DELETE FROM qalqon_weekly_optout WHERE owner=%s" if enabled
            else "INSERT INTO qalqon_weekly_optout(owner) VALUES(%s) ON CONFLICT DO NOTHING")

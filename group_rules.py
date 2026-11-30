@@ -60,6 +60,50 @@ class GroupRules:
             for chat_id, mode, domains in rows:
                 self._write_local(int(chat_id), mode, domains)
         self._admins: dict[tuple[int, int], tuple[bool, float]] = {}
+        # Groups the bot works in, so the Mini App can list the ones a user administers.
+        self.db.execute("CREATE TABLE IF NOT EXISTS known_groups (chat_id INTEGER PRIMARY KEY, title TEXT NOT NULL, updated REAL NOT NULL)")
+        self.db.commit()
+        if durable is not None:
+            rows = durable._execute([
+                ("CREATE TABLE IF NOT EXISTS qalqon_known_groups (chat_id BIGINT PRIMARY KEY, title TEXT NOT NULL, updated DOUBLE PRECISION NOT NULL)", ()),
+                ("SELECT chat_id, title, updated FROM qalqon_known_groups", ()),
+            ])
+            for chat_id, title, updated in rows:
+                self.db.execute("INSERT INTO known_groups(chat_id,title,updated) VALUES(?,?,?) ON CONFLICT(chat_id) DO UPDATE SET title=excluded.title, updated=excluded.updated",
+                                (int(chat_id), str(title), float(updated)))
+            self.db.commit()
+        self._seen_titles: dict[int, str] = {}
+
+    def remember_group(self, chat_id: int, title: str) -> None:
+        """Record a group the bot is in; writes only when the group is new or renamed."""
+        title = (title or "Guruh")[:128]
+        if self._seen_titles.get(chat_id) == title:
+            return
+        self._seen_titles[chat_id] = title
+        now = time.time()
+        self.db.execute("INSERT INTO known_groups(chat_id,title,updated) VALUES(?,?,?) ON CONFLICT(chat_id) DO UPDATE SET title=excluded.title, updated=excluded.updated",
+                        (int(chat_id), title, now))
+        self.db.commit()
+        if self.durable is not None:
+            try:
+                self.durable._execute([("INSERT INTO qalqon_known_groups(chat_id,title,updated) VALUES(%s,%s,%s) ON CONFLICT(chat_id) DO UPDATE SET title=excluded.title, updated=excluded.updated",
+                                        (int(chat_id), title, now))])
+            except TelegramTemporaryError:
+                log.warning("Guruh ro‘yxati doimiy bazaga yozilmadi; lokal nusxa ishlatiladi")
+
+    def forget_group(self, chat_id: int) -> None:
+        self._seen_titles.pop(chat_id, None)
+        self.db.execute("DELETE FROM known_groups WHERE chat_id=?", (int(chat_id),))
+        self.db.commit()
+        if self.durable is not None:
+            try:
+                self.durable._execute([("DELETE FROM qalqon_known_groups WHERE chat_id=%s", (int(chat_id),))])
+            except TelegramTemporaryError:
+                log.warning("Guruh ro‘yxatidan o‘chirish doimiy bazaga yozilmadi")
+
+    def known_groups(self, limit: int = 200) -> list[tuple[int, str]]:
+        return [(int(row[0]), str(row[1])) for row in self.db.execute(
+            "SELECT chat_id, title FROM known_groups ORDER BY updated DESC LIMIT ?", (limit,))]
 
     def _write_local(self, chat_id: int, mode: str, domains: str) -> None:
         self.db.execute("INSERT INTO group_rules(chat_id,mode,domains) VALUES(?,?,?) ON CONFLICT(chat_id) DO UPDATE SET mode=excluded.mode, domains=excluded.domains",

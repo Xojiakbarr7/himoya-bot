@@ -25,6 +25,20 @@ Telegram Business orqali akkaunt egasi tanlagan shaxsiy chatlardagi yangi xabarl
 
 Xavfsizlik markazi hisobotlari o‘chirilgan xabarlar tarixidan mustaqil: xavf aniqlanganda hodisa metama’lumoti qayd qilinadi, xabar matni yoki to‘liq havola esa hisobotga yozilmaydi. PostgreSQL ulangan bo‘lsa, hisobotlar bazada saqlanadi; u ulanmagan bo‘lsa, hisobotlar lokal server bazasida saqlanib, restartdan keyin yo‘qolishi mumkin.
 
+## Qalqon ilovasi (Telegram Mini App)
+
+Bot Render’da (webhook rejimida) ishlaganda chat pastidagi **Qalqon** menyu tugmasi, `/app` buyrug‘i va menyudagi **🛡 Ilovani ochish** tugmasi ilovani ochadi. Ilova o‘zbek va rus tillarida, Telegram mavzusiga qarab yorug‘ yoki qorong‘i ko‘rinishda ishlaydi.
+
+- **Asosiy** — himoya holati, uch rejimni (avto o‘chirish, chiquvchi ogohlantirish, o‘chirilgan xabarlar) bir bosishda yoqish/o‘chirish, yetishmayotgan Telegram ruxsatlari, 7 kunlik statistika va so‘nggi hodisalar.
+- **Tekshirish** — havola yoki matnni bot bilan bir xil qoidalar va fishing bazasi asosida baholaydi. Matn saqlanmaydi.
+- **Tarix** — o‘chirilgan xabarlar chatlar bo‘yicha, qidiruv, rasm/stiker ko‘rinishi va tarixni tozalash.
+- **Hisobot** — 7/30 kunlik grafik, xavf turlari, eng ko‘p xavf kelgan chatlar va tekshiruv manbalari holati.
+- **Sozlamalar** — ruxsatlar holati, siz admin bo‘lgan guruhlardagi havola qoidasi (`/havola` bilan bir xil), haftalik hisobot, til.
+
+Xavfsizlik: har bir so‘rov Telegram imzolagan `initData` bilan keladi va bot tokeni bilan tekshiriladi (24 soat amal qiladi). Foydalanuvchi faqat o‘z sozlamalari, tarixi va hisobotini ko‘radi; guruh qoidasini o‘zgartirishdan oldin adminlik Telegram’dan qayta tekshiriladi. Kanal obunasi talabi ilovada ham amal qiladi, lekin tarixni o‘chirish/tozalash doim ochiq. Fayllar: `webapp.py` (API), `webapp.html` (ilova).
+
+Bot guruhlar ro‘yxatini guruhga qo‘shilganda yoki guruhda xabar kelganda eslab qoladi, shuning uchun eski guruhlar ilovada birinchi xabardan keyin ko‘rinadi.
+
 ## O‘chirilgan xabarlarni vaqtincha ko‘rish
 
 Pastdagi **📝 O‘chirilgan xabarlar → Roziman, yoqish** orqali ishga tushiriladi. Faqat botga ruxsat berilgan shaxsiy Business chatlaridan keladigan yangi kiruvchi xabarlar eslab turiladi. Sozlama yoqilmasdan oldingi yoki botga umuman kelmagan xabarlar tiklanmaydi. Telegram o‘chirish hodisasida xabar matnini hamda kim o‘chirganini yubormaydi; butun chatni o‘chirish har doim shu hodisani keltirib chiqarmasligi mumkin.

@@ -14,6 +14,7 @@ import weekly_report
 import group_rules
 import i18n
 import recovery_announcement
+import webapp
 import hashlib
 import io
 import struct
@@ -96,6 +97,15 @@ MAIN_KEYBOARD = {
     "input_field_placeholder": "Tugmalardan birini tanlang",
 }
 MENU_LAUNCHER = {"inline_keyboard": [[{"text": "☰ Menyu · Меню", "callback_data": "menu:open"}], [{"text": "🎬 Video qo‘llanma", "callback_data": "guide:watch"}]]}
+BOT_USERNAME = ""
+WEBAPP_URL = ""  # set in run_webhook: the Mini App needs the public HTTPS address
+APP_BUTTON_TEXT = {"uz": "🛡 Qalqon ilovasini ochish", "ru": "🛡 Открыть приложение Qalqon"}
+
+
+def app_keyboard(lang: str) -> dict[str, Any] | None:
+    if not WEBAPP_URL:
+        return None
+    return {"inline_keyboard": [[{"text": APP_BUTTON_TEXT.get(lang, APP_BUTTON_TEXT["uz"]), "web_app": {"url": WEBAPP_URL}}]]}
 ALLOWED_UPDATES = [
     "message", "business_connection", "business_message", "chat_join_request", "my_chat_member",
     "edited_business_message", "edited_message", "callback_query", "deleted_business_messages",
@@ -1224,6 +1234,12 @@ async def handle_command(session: aiohttp.ClientSession, message: dict[str, Any]
     command = text.split(maxsplit=1)[0].split("@", 1)[0].lower() if text else ""
     if command == "/start":
         await handle_start(session, chat_id)
+    elif command in {"/app", "/ilova"}:
+        keyboard = app_keyboard(user_lang(chat_id))
+        if keyboard:
+            await api(session, "sendMessage", {"chat_id": chat_id, "text": "🛡 Qalqon · Mini App", "reply_markup": keyboard})
+        else:
+            await send_text(session, chat_id, "Ilova faqat server (webhook) rejimida ishlaydi.")
     elif command in {"/lang", "/til", "/language"}:
         await api(session, "sendMessage", {"chat_id": chat_id, "text": i18n.t("pick_language", "uz"), "reply_markup": i18n.picker()})
     elif command == "/protect":
@@ -1641,6 +1657,8 @@ async def moderate_group_message(session: aiohttp.ClientSession, message: dict[s
     message_id = message.get("message_id")
     if not chat_id or not message_id:
         return
+    if GROUP_RULES is not None:
+        GROUP_RULES.remember_group(int(chat_id), str(chat.get("title") or ""))
     if await handle_group_command(session, message):
         return
     policy = GROUP_RULES.get(chat_id) if GROUP_RULES else ("all", set())
@@ -1780,6 +1798,13 @@ async def process_update(session: aiohttp.ClientSession, store: Store, update: d
         label = str(private.get("text") or "").strip()
         if label in i18n.RU_TO_UZ:  # Russian menu buttons route like their Uzbek originals
             update = {**update, "message": {**private, "text": i18n.RU_TO_UZ[label]}}
+    membership = update.get("my_chat_member") or {}
+    group = membership.get("chat") or {}
+    if GROUP_RULES is not None and group.get("type") in {"group", "supergroup"} and isinstance(group.get("id"), int):
+        if (membership.get("new_chat_member") or {}).get("status") in {"left", "kicked"}:
+            GROUP_RULES.forget_group(group["id"])
+        else:
+            GROUP_RULES.remember_group(group["id"], str(group.get("title") or ""))
     backend = DELETED_HISTORY if isinstance(DELETED_HISTORY, PostgresMessageHistory) else None
     if await channel_recovery.handle(update, lambda method, payload: api(session, method, payload),
                                      backend._execute if backend else None):
@@ -2241,6 +2266,263 @@ def update_lock_key(update: dict[str, Any]) -> str:
     return "global"
 
 
+TASHKENT_OFFSET = 5 * 3600
+EVENT_CATEGORY_KEYS = {"APK": "apk", "Havola": "link", "Shubhali matn": "text"}
+SCAN_LEVEL_KEYS = {"YUQORI XAVF": "high", "SHUBHALI": "mid", "HAVOLA ESLATMASI": "link"}
+
+
+async def telegram_image(session: aiohttp.ClientSession, file_id: str, limit: int = 5 * 1024 * 1024) -> tuple[bytes, str]:
+    """Download a small photo/sticker preview and return it only if it really is an image."""
+    meta = await api(session, "getFile", {"file_id": file_id})
+    path = str(meta.get("file_path") or "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+", path) or int(meta.get("file_size") or 0) > limit:
+        raise web.HTTPNotFound()
+    try:
+        async with session.get(f"https://api.telegram.org/file/bot{BOT_TOKEN}/{path}", allow_redirects=False,
+                               timeout=aiohttp.ClientTimeout(total=15)) as response:
+            if response.status != 200:
+                raise web.HTTPNotFound()
+            data = bytearray()
+            async for chunk in response.content.iter_chunked(65536):
+                data.extend(chunk)
+                if len(data) > limit:
+                    raise web.HTTPNotFound()
+    except (aiohttp.ClientError, asyncio.TimeoutError):
+        raise TelegramTemporaryError("media download failed") from None
+    if data.startswith(b"\xff\xd8\xff"):
+        return bytes(data), "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return bytes(data), "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return bytes(data), "image/webp"
+    raise web.HTTPNotFound()
+
+
+class MiniAppBackend:
+    """Owner-scoped operations behind the Mini App API (see webapp.py)."""
+
+    def __init__(self, session: aiohttp.ClientSession, store: Store) -> None:
+        self.session, self.store = session, store
+        self.channel_url = REQUIRED_CHANNEL_URL
+        self.media_slots = asyncio.Semaphore(4)
+        self.admin_slots = asyncio.Semaphore(5)
+        self.connections: dict[int, tuple[float, dict[str, Any]]] = {}
+
+    # language -------------------------------------------------------------
+    def hint_language(self, owner: int, code: Any) -> None:
+        LANGUAGES.hint(owner, code)
+
+    def language(self, owner: int) -> str:
+        return user_lang(owner)
+
+    def set_language(self, owner: int, lang: str) -> None:
+        LANGUAGES.set(owner, lang)
+
+    async def subscription(self, owner: int) -> str:
+        return await subscription_state(self.session, owner)
+
+    # state ----------------------------------------------------------------
+    def _durable(self) -> Any:
+        return DELETED_HISTORY if isinstance(DELETED_HISTORY, PostgresMessageHistory) else None
+
+    async def connection(self, owner: int) -> dict[str, Any]:
+        cached = self.connections.get(owner)
+        if cached and cached[0] > time.monotonic():
+            return cached[1]
+        connection_id = self.store.active_connection_id(owner)
+        result: dict[str, Any] = {"connected": False, "rights": {"delete": False, "reply": False}, "checked": True}
+        if connection_id:
+            try:
+                info = await api(self.session, "getBusinessConnection", {"business_connection_id": connection_id})
+                self.store.save_connection(info)
+                rights = info.get("rights") or {}
+                result = {"connected": bool(info.get("is_enabled")), "checked": True, "rights": {
+                    "delete": bool(rights.get("can_delete_all_messages")),
+                    "reply": bool(rights.get("can_reply", info.get("can_reply"))),
+                }}
+            except TelegramAPIError as exc:
+                if isinstance(exc, TelegramTemporaryError):
+                    raise
+                result = {"connected": True, "checked": False, "rights": {"delete": False, "reply": False}}
+        if len(self.connections) > 5000:
+            self.connections.clear()
+        self.connections[owner] = (time.monotonic() + 30, result)
+        return result
+
+    def _events(self, owner: int, days: int) -> list[tuple[Any, ...]] | None:
+        try:
+            return list(self.store.security_events(owner, time.time() - days * 86400))
+        except TelegramTemporaryError:
+            return None
+
+    def _sources(self) -> dict[str, Any]:
+        fresh = bool(THREAT_INTEL.hosts) and time.time() - THREAT_INTEL.updated_at <= 7 * 86400
+        return {"phishing": {"ready": fresh, "domains": len(THREAT_INTEL.hosts) if fresh else 0,
+                             "stale": fresh and time.time() - THREAT_INTEL.updated_at > 86400},
+                "virustotal": bool(HASH_REPUTATION.api_key)}
+
+    async def state(self, owner: int) -> dict[str, Any]:
+        connection = await self.connection(owner)
+        durable = self._durable()
+        weekly = None
+        if durable is not None:
+            try:
+                weekly = weekly_report.is_enabled(durable, owner)
+            except TelegramTemporaryError:
+                weekly = None
+        events = self._events(owner, 7)
+        stats = None
+        recent: list[dict[str, Any]] = []
+        if events is not None:
+            actions = Counter(str(row[3]) for row in events)
+            stats = {"total": len(events), "deleted": actions["auto_deleted"], "alerted": actions["alerted"],
+                     "outgoing": actions["outgoing_warning"]}
+            recent = [{"label": str(row[1])[:96], "category": EVENT_CATEGORY_KEYS.get(str(row[2]), "text"),
+                       "action": str(row[3]), "at": int(float(row[5]))} for row in events[:5]]
+        return {
+            "connected": connection["connected"], "rights": connection["rights"], "rights_checked": connection["checked"],
+            "settings": {"auto": self.store.auto_delete_enabled(owner), "warning": self.store.outgoing_warning_enabled(owner),
+                         "history": self.store.history_enabled(owner), "weekly": weekly},
+            "history_durable": durable is not None, "stats": stats, "recent": recent, "sources": self._sources(),
+            "bot_username": BOT_USERNAME,
+        }
+
+    async def set_setting(self, owner: int, key: str, enabled: bool) -> None:
+        if key == "auto":
+            self.store.set_auto_delete(owner, enabled)
+        elif key == "warning":
+            self.store.set_outgoing_warning(owner, enabled)
+        elif key == "history":
+            if enabled and not self.store.active_connection_id(owner):
+                raise webapp.NotConnected("business")
+            self.store.set_history(owner, enabled)
+            if not enabled:
+                DELETED_HISTORY.clear(owner)
+        elif key == "weekly":
+            durable = self._durable()
+            if durable is None:
+                raise webapp.NotConnected("database")
+            weekly_report.set_enabled(durable, owner, enabled)
+        else:
+            raise ValueError("setting")
+
+    # history --------------------------------------------------------------
+    async def history(self, owner: int) -> dict[str, Any]:
+        if not self.store.history_enabled(owner):
+            return {"enabled": False, "durable": self._durable() is not None, "chats": []}
+        chats: dict[int, dict[str, Any]] = {}
+        for item in DELETED_HISTORY.deleted(owner):
+            media = item.get("media") or {}
+            kind = media.get("kind")
+            chat = chats.setdefault(int(item["chat_id"]), {"id": str(item["chat_id"]), "name": str(item["sender"])[:128],
+                                                            "auto": False, "last": 0, "messages": []})
+            text = str(item.get("text") or "")
+            if kind and text == f"[{kind}]":
+                text = ""
+            chat["messages"].append({
+                "text": text[:4096], "kind": kind, "emoji": media.get("emoji") if kind == "sticker" else None,
+                "preview": item["token"] if kind in {"photo", "sticker"} else None,
+                "sent": item.get("sent_at"), "deleted": item.get("deleted_at"), "automatic": bool(item.get("automatic")),
+            })
+            chat["auto"] = chat["auto"] or bool(item.get("automatic"))
+            chat["last"] = max(chat["last"], int(item.get("deleted_at") or item.get("sent_at") or 0))
+        ordered = sorted(chats.values(), key=lambda chat: chat["last"], reverse=True)
+        for chat in ordered:
+            chat["messages"].sort(key=lambda message: message["sent"] or message["deleted"] or 0)
+        return {"enabled": True, "durable": self._durable() is not None, "chats": ordered}
+
+    async def clear_history(self, owner: int) -> None:
+        DELETED_HISTORY.clear(owner)
+
+    async def media(self, owner: int, token: str) -> tuple[bytes, str]:
+        if not self.store.history_enabled(owner):
+            raise web.HTTPNotFound()
+        item = DELETED_HISTORY.detail(owner, token)
+        media = (item or {}).get("media") or {}
+        if media.get("kind") not in {"photo", "sticker"}:
+            raise web.HTTPNotFound()
+        async with self.media_slots:
+            try:
+                return await telegram_image(self.session, media.get("preview") or media["file_id"])
+            except TelegramAPIError as exc:
+                if isinstance(exc, TelegramTemporaryError):
+                    raise
+                raise web.HTTPNotFound() from None
+
+    # report & scan --------------------------------------------------------
+    async def report(self, owner: int, days: int) -> dict[str, Any]:
+        events = self._events(owner, days)
+        if events is None:
+            raise TelegramTemporaryError("report storage unavailable")
+        today = int((time.time() + TASHKENT_OFFSET) // 86400)
+        counts = [0] * days
+        for row in events:
+            index = days - 1 - (today - int((float(row[5]) + TASHKENT_OFFSET) // 86400))
+            if 0 <= index < days:
+                counts[index] += 1
+        actions = Counter(str(row[3]) for row in events)
+        categories = Counter(EVENT_CATEGORY_KEYS.get(str(row[2]), "text") for row in events)
+        chats: Counter[str] = Counter(str(row[1])[:96] for row in events)
+        return {
+            "days": days, "first_day": (today - days + 1) * 86400 - TASHKENT_OFFSET, "counts": counts,
+            "total": len(events), "deleted": actions["auto_deleted"], "alerted": actions["alerted"],
+            "outgoing": actions["outgoing_warning"],
+            "categories": [{"key": key, "count": count} for key, count in categories.most_common()],
+            "chats": [{"name": name, "count": count} for name, count in chats.most_common(5)],
+            "sources": self._sources(),
+        }
+
+    async def scan(self, owner: int, text: str) -> dict[str, Any]:
+        lang = user_lang(owner)
+        result = analyze({"text": text, "from": {}})
+        if not result:
+            return {"level": "none", "score": 0, "hosts": [], "reasons": []}
+        return {
+            "level": SCAN_LEVEL_KEYS.get(result["level"], "mid"), "score": int(result["score"]),
+            "hosts": [link["host"][:253] for link in result["links"][:3] if link.get("host")],
+            "reasons": [i18n.reason(reason, lang)[:256] for reason in result["reasons"][:6]],
+            "phishing_ready": self._sources()["phishing"]["ready"],
+        }
+
+    # groups ---------------------------------------------------------------
+    async def _is_admin(self, chat_id: int, owner: int, fresh: bool = False) -> bool | None:
+        if GROUP_RULES is None:
+            return False
+        if not fresh:
+            cached = GROUP_RULES.cached_admin(chat_id, owner)
+            if cached is not None:
+                return cached
+        async with self.admin_slots:
+            try:
+                member = await api(self.session, "getChatMember", {"chat_id": chat_id, "user_id": owner})
+            except TelegramAPIError as exc:
+                if isinstance(exc, TelegramTemporaryError):
+                    raise
+                return None  # bot is no longer in that group, or it does not exist
+        admin = isinstance(member, dict) and member.get("status") in {"creator", "administrator"}
+        GROUP_RULES.remember_admin(chat_id, owner, admin)
+        return admin
+
+    async def groups(self, owner: int) -> list[dict[str, Any]]:
+        if GROUP_RULES is None:
+            return []
+        known = GROUP_RULES.known_groups(100)
+        checks = await asyncio.gather(*(self._is_admin(chat_id, owner) for chat_id, _ in known))
+        result = []
+        for (chat_id, title), admin in zip(known, checks):
+            if admin:
+                mode, domains = GROUP_RULES.get(chat_id)
+                result.append({"chat_id": chat_id, "title": title, "mode": mode, "trusted": sorted(domains)[:50]})
+        return result
+
+    async def set_group_mode(self, owner: int, chat_id: int, mode: str) -> bool:
+        if GROUP_RULES is None or not await self._is_admin(chat_id, owner, fresh=True):
+            return False
+        _, domains = GROUP_RULES.get(chat_id)
+        GROUP_RULES.save(chat_id, mode, domains)
+        return True
+
+
 def create_webhook_app(
     session: aiohttp.ClientSession, store: Store, secret: str,
 ) -> web.Application:
@@ -2332,6 +2614,7 @@ def create_webhook_app(
     app.router.add_get("/", health)
     app.router.add_get("/healthz", health)
     app.router.add_post(WEBHOOK_PATH, webhook)
+    webapp.register(app, MiniAppBackend(session, store), BOT_TOKEN, Path(__file__).with_name("webapp.html"))
     return app
 
 
@@ -2357,6 +2640,16 @@ async def run_webhook(session: aiohttp.ClientSession, store: Store) -> None:
         "drop_pending_updates": False,
     })
     log.info("Webhook ishga tushdi: %s%s", external_url, WEBHOOK_PATH)
+    global WEBAPP_URL
+    WEBAPP_URL = external_url + webapp.PAGE_PATH
+    MENU_LAUNCHER["inline_keyboard"].insert(0, [{"text": "🛡 Ilovani ochish · Открыть", "web_app": {"url": WEBAPP_URL}}])
+    try:
+        await api(session, "setChatMenuButton", {"menu_button": {"type": "web_app", "text": "Qalqon", "web_app": {"url": WEBAPP_URL}}})
+        log.info("Mini App: %s", WEBAPP_URL)
+    except TelegramAPIError as exc:
+        if isinstance(exc, TelegramTemporaryError):
+            raise
+        log.warning("Mini App menyu tugmasini o‘rnatib bo‘lmadi: %s", exc)
     async def expire_history() -> None:
         while True:
             await asyncio.sleep(60)
@@ -2409,6 +2702,8 @@ async def run() -> None:
     async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
         me = await api(session, "getMe")
         log.info("Bot ishga tushdi: @%s", me.get("username", "unknown"))
+        global BOT_USERNAME
+        BOT_USERNAME = str(me.get("username") or "")
         log.info("APK scanners: VirusTotal hash lookup %s; ClamAV %s",
                  "configured" if os.environ.get("VIRUSTOTAL_API_KEY", "").strip() else "NOT configured",
                  "configured" if os.environ.get("CLAMAV_SOCKET", "").strip() else "NOT configured")
@@ -2419,6 +2714,7 @@ async def run() -> None:
         try:
             await api(session, "setMyCommands", {"commands": [
                 {"command": "start", "description": "Botni boshlash"},
+                {"command": "app", "description": "Qalqon ilovasini ochish"},
                 {"command": "menu", "description": "Tugmalar menyusini ochish"},
                 {"command": "scan", "description": "Xabar yoki APK tekshirish"},
                 {"command": "status", "description": "Bot holati va foydalanuvchilar"},
