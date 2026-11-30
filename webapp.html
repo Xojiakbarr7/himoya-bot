@@ -3,121 +3,134 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark">
 <title>Qalqon</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 :root{
-  --bg:#EEF2F9;--card:#FFFFFF;--line:#E1E7F2;--divider:#EDF1F7;--ink:#0B1530;--muted:#56627A;
-  --accent:#2563EB;--accent-text:#1D4ED8;--grad:linear-gradient(135deg,#2563EB 0%,#6D28D9 100%);
-  --soft:#E3ECFF;--track:#C3CBD9;--seg:#E3E9F3;--seg-on:#FFFFFF;
-  --input:#F5F8FD;--input-line:#D2DAE8;--thread:#E9EFF9;--bubble:#FFFFFF;--media:#D5DFEE;--bar-dim:#C7D6FA;
-  --ok-bg:#DCF5E6;--ok:#15803D;--warn-bg:#FFEFD3;--warn:#9A4D00;--bad-bg:#FEE4E2;--bad:#C81E1E;
-  --violet-bg:#EDE6FF;--violet:#6D28D9;--teal-bg:#D5F4EF;--teal:#0F766E;--shadow:rgba(30,50,110,.16);
-}
-:root[data-theme="dark"]{
-  --bg:#0A1020;--card:#131B2E;--line:#212C45;--divider:#1C2640;--ink:#EEF2FA;--muted:#9AA7C0;
-  --accent:#3B82F6;--accent-text:#8AB4FF;--grad:linear-gradient(135deg,#2F6BF2 0%,#7C3AED 100%);
-  --soft:#1B2A4D;--track:#38445C;--seg:#1B2439;--seg-on:#2B3754;
-  --input:#0F1627;--input-line:#29365A;--thread:#0F1627;--bubble:#1E2A44;--media:#29365A;--bar-dim:#2A3D66;
-  --ok-bg:#12321F;--ok:#4ADE80;--warn-bg:#3A2A10;--warn:#FBBF24;--bad-bg:#3D1717;--bad:#F87171;
-  --violet-bg:#2A1F4D;--violet:#C4B5FD;--teal-bg:#0E3330;--teal:#5EEAD4;--shadow:rgba(0,0,0,.45);
+  color-scheme:dark;
+  --bg:#050E0A;--card:#0B1C15;--line:rgba(82,214,150,.18);--divider:rgba(255,255,255,.06);--ink:#EEF7F2;--muted:#95AFA3;--faint:#6E887C;
+  --accent:#3DDC97;--accent-text:#5EEAAE;--grad:linear-gradient(180deg,#86F2C4 0%,#3FD08E 100%);--on-accent:#03200F;
+  --deep:linear-gradient(180deg,#25B377 0%,#178A59 100%);
+  --gold:#E9C46A;--gold-grad:linear-gradient(180deg,#F5DA92 0%,#D3A647 100%);--on-gold:#2A1D05;
+  --soft:rgba(61,220,151,.12);--track:#21362C;--seg:#08160F;--seg-on:var(--grad);
+  --input:#07140E;--input-line:rgba(82,214,150,.22);--thread:#07140E;--bubble:#12291F;--media:#163327;--bar-dim:#1D5A3F;
+  --ok-bg:rgba(61,220,151,.14);--ok:#4BE3A0;--warn-bg:rgba(245,185,58,.14);--warn:#F5C15A;--bad-bg:rgba(240,68,56,.15);--bad:#FF6B61;
+  --violet-bg:rgba(233,196,106,.14);--violet:#E9C46A;--teal-bg:rgba(61,220,151,.14);--teal:#4BE3A0;--shadow:rgba(0,0,0,.5);
+  --glass:linear-gradient(180deg,rgba(22,52,38,.62) 0%,rgba(8,22,16,.78) 100%);
 }
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--ink)}
-body{font:15px/1.4 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh}
+html{background:var(--bg)}
+body{margin:0;color:var(--ink);min-height:100vh;font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;
+  background:radial-gradient(130% 55% at 50% -8%,#103E2A 0%,#07160F 42%,#040B08 100%) fixed,var(--bg)}
 button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 a{color:var(--accent-text)}
-:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
-main{max-width:560px;margin:0 auto;padding:16px 16px calc(112px + env(safe-area-inset-bottom))}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{max-width:560px;margin:0 auto;padding:14px 16px calc(104px + env(safe-area-inset-bottom))}
 .screen{display:flex;flex-direction:column;gap:16px}
-h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-.6px}
+h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.5px}
 .sub{margin:4px 0 0;font-size:14px;color:var(--muted)}
-h2{margin:0 4px;font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
-.section{display:flex;flex-direction:column;gap:8px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+h2{margin:0 2px;font-size:16px;font-weight:700;color:var(--ink)}
+.section{display:flex;flex-direction:column;gap:10px}
+.card{background:var(--glass);border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 10px 30px rgba(0,0,0,.25)}
 .pad{padding:14px}
-.row{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:56px;border-bottom:1px solid var(--divider);width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left}
+.row{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:56px;border-bottom:1px solid var(--divider);width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left;color:inherit}
 .row:last-child{border-bottom:0}
 .grow{flex:1;min-width:0}
 .title{display:block;font-size:15px;font-weight:600}
 .info{display:block;font-size:13px;color:var(--muted);margin-top:2px}
-.icon{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--soft);color:var(--accent-text)}
-.icon.off{background:var(--divider);color:var(--muted)}
-.icon.violet{background:var(--violet-bg);color:var(--violet)}.icon.teal{background:var(--teal-bg);color:var(--teal)}
-.icon.amber{background:var(--warn-bg);color:var(--warn)}.icon.green{background:var(--ok-bg);color:var(--ok)}
+.icon{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;flex:none;background:var(--soft);color:var(--accent)}
+.icon.off{background:rgba(255,255,255,.05);color:var(--faint)}
+.icon.violet,.icon.gold{background:var(--violet-bg);color:var(--gold)}.icon.teal,.icon.green{background:var(--ok-bg);color:var(--ok)}
+.icon.amber,.icon.warn{background:var(--warn-bg);color:var(--warn)}
 .icon.bad{background:var(--bad-bg);color:var(--bad);font-size:11px;font-weight:800}
-.icon.warn{background:var(--warn-bg);color:var(--warn)}
-.switch{flex:none;width:48px;height:28px;border-radius:999px;padding:3px;background:var(--track);transition:background .2s}
-.switch::before{content:"";display:block;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
-[aria-checked="true"] .switch{background:var(--grad)}
-[aria-checked="true"] .switch::before{transform:translateX(20px)}
+.switch{flex:none;width:46px;height:28px;border-radius:999px;padding:3px;background:var(--track);transition:background .2s}
+.switch::before{content:"";display:block;width:22px;height:22px;border-radius:50%;background:#E8F2ED;box-shadow:0 1px 3px rgba(0,0,0,.4);transition:transform .2s}
+[aria-checked="true"] .switch{background:linear-gradient(180deg,#5BE8AB,#2CC27F);box-shadow:0 0 12px rgba(61,220,151,.45)}
+[aria-checked="true"] .switch::before{transform:translateX(18px);background:#fff}
 [aria-disabled="true"]{opacity:.55}
-.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;font-size:13px;font-weight:600}
-.pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.bad{background:var(--bad-bg);color:var(--bad)}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;font-size:13px;font-weight:600;border:1px solid transparent}
+.pill.ok{background:var(--ok-bg);color:var(--ok);border-color:rgba(75,227,160,.3)}.pill.bad{background:var(--bad-bg);color:var(--bad);border-color:rgba(255,107,97,.3)}
 .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
-.btn{min-height:50px;border:0;border-radius:14px;background:var(--grad);box-shadow:0 6px 16px rgba(37,99,235,.28);color:#fff;font-weight:600;font-size:16px;padding:0 16px;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
-.btn.ghost{background:var(--seg);color:var(--ink);box-shadow:none}
-.btn.danger{background:#C81E1E;box-shadow:0 6px 16px rgba(200,30,30,.25)}
+.btn{min-height:52px;border:0;border-radius:16px;background:var(--grad);color:var(--on-accent);font-weight:700;font-size:16px;padding:0 16px;display:flex;align-items:center;justify-content:center;gap:9px;text-decoration:none;box-shadow:0 10px 26px rgba(61,220,151,.25),inset 0 1px 0 rgba(255,255,255,.45)}
+.btn.deep{background:var(--deep);color:#F2FFF8;box-shadow:0 8px 22px rgba(23,138,89,.35),inset 0 1px 0 rgba(255,255,255,.2)}
+.btn.gold{background:var(--gold-grad);color:var(--on-gold);box-shadow:0 10px 26px rgba(211,166,71,.28),inset 0 1px 0 rgba(255,255,255,.5)}
+.btn.outline{background:rgba(255,255,255,.02);color:var(--ink);border:1px solid rgba(125,240,190,.45);box-shadow:none}
+.btn.ghost{background:rgba(255,255,255,.05);color:var(--ink);border:1px solid var(--divider);box-shadow:none}
+.btn.danger{background:linear-gradient(180deg,#FF6B61,#D9362C);color:#fff;box-shadow:0 8px 22px rgba(217,54,44,.3)}
 .btn.link{background:none;color:var(--accent-text);box-shadow:none}
+.btn.small{min-height:36px;padding:0 14px;border-radius:12px;font-size:14px}
 .btn[disabled]{opacity:.6}
-.chip{padding:6px 10px;border-radius:9px;background:var(--soft);color:var(--accent-text);font-size:13px;font-weight:600;border:0;min-height:32px}
-.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--seg);border-radius:11px;padding:3px}
-.seg button{min-height:36px;border:0;border-radius:9px;background:transparent;font-weight:600;font-size:13px;color:var(--muted);padding:0 10px}
-.seg button[aria-checked="true"],.seg button[aria-selected="true"]{background:var(--seg-on);color:var(--ink)}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}
-.stat b{display:block;font-size:24px}.stat.blue b{color:var(--accent-text)}.stat.green b{color:var(--ok)}.stat.amber b{color:var(--warn)}.stat.red b{color:var(--bad)}.stat span{font-size:12px;color:var(--muted)}
-.notice{display:flex;gap:10px;align-items:flex-start;border-radius:14px;padding:12px;font-size:14px;line-height:1.4}
+.chip{padding:6px 11px;border-radius:10px;background:var(--soft);color:var(--accent-text);font-size:13px;font-weight:600;border:0;min-height:32px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;background:var(--seg);border:1px solid var(--line);border-radius:14px;padding:4px}
+.seg button{min-height:36px;border:0;border-radius:10px;background:transparent;font-weight:600;font-size:13px;color:var(--muted);padding:0 10px}
+.seg button[aria-checked="true"],.seg button[aria-selected="true"]{background:var(--grad);color:var(--on-accent);box-shadow:0 4px 14px rgba(61,220,151,.25)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stat{background:var(--glass);border:1px solid var(--line);border-radius:18px;padding:14px 8px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px}
+.stat .ic{color:var(--ok)}.stat.amber .ic{color:var(--warn)}.stat.red .ic{color:var(--bad)}
+.stat b{display:block;font-size:24px;font-weight:800;letter-spacing:-.4px;line-height:1.1}.stat span{font-size:12px;color:var(--muted);line-height:1.25}
+.notice{display:flex;gap:10px;align-items:flex-start;border-radius:16px;padding:12px 14px;font-size:14px;line-height:1.45}
 .notice.warn{background:var(--warn-bg);color:var(--warn)}.notice.info{background:var(--soft);color:var(--ink)}.notice.bad{background:var(--bad-bg);color:var(--bad)}
+.notice.gold{background:linear-gradient(180deg,rgba(233,196,106,.16),rgba(233,196,106,.06));border:1px solid rgba(233,196,106,.35);color:#F5DFA4}
 .muted{color:var(--muted)}.small{font-size:13px}.center{text-align:center}
-.empty{border:1.5px dashed var(--input-line);border-radius:18px;padding:24px 16px;text-align:center;color:var(--muted);font-size:14px}
-nav{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:536px;margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:6px;box-shadow:0 8px 24px var(--shadow);z-index:5}
-nav button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0;min-height:48px;border:0;border-radius:16px;background:none;color:var(--muted);font-size:11px;font-weight:500}
-nav button[aria-current="page"]{background:var(--grad);color:#fff;font-weight:700;box-shadow:0 4px 12px rgba(37,99,235,.3)}
-textarea,input[type=search]{width:100%;border:1px solid var(--input-line);border-radius:14px;background:var(--input);padding:12px;font-size:15px;resize:none}
-input[type=search]{padding-left:42px;height:48px;background:var(--card);border-color:var(--line)}
-.result{border-radius:20px;overflow:hidden;background:var(--card);border:1px solid var(--line)}
-.band{display:flex;align-items:center;gap:12px;padding:16px;color:#fff}
-.band .ico{width:44px;height:44px;border-radius:14px;background:rgba(255,255,255,.18);display:grid;place-items:center;flex:none}
-.band.high{background:linear-gradient(135deg,#DC2626,#B91C1C)}.band.mid{background:linear-gradient(135deg,#C2410C,#9A3412)}.band.link{background:var(--grad)}.band.none{background:linear-gradient(135deg,#16A34A,#15803D)}
-.reasons{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:14px}
-.reasons li{display:flex;gap:10px}.reasons li::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;margin-top:7px;opacity:.7}
-.host{display:flex;align-items:center;gap:10px;background:var(--input);border-radius:12px;padding:10px 12px;font-family:ui-monospace,Menlo,monospace;font-size:14px;overflow-wrap:anywhere}
-.avatar{flex:none;width:44px;height:44px;border-radius:50%;color:#fff;display:grid;place-items:center;font-weight:700;font-size:17px;overflow:hidden}
+.empty{border:1.5px dashed var(--input-line);border-radius:20px;padding:24px 16px;text-align:center;color:var(--muted);font-size:14px}
+nav{position:fixed;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:linear-gradient(180deg,rgba(6,18,13,.92),rgba(4,12,9,.98));border-top:1px solid var(--line);padding:8px 6px calc(8px + env(safe-area-inset-bottom));z-index:5;backdrop-filter:blur(16px)}
+nav button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;min-height:50px;border:0;background:none;color:var(--faint);font-size:11px;font-weight:500}
+nav button[aria-current="page"]{color:var(--accent);font-weight:700}
+nav button[aria-current="page"] svg{filter:drop-shadow(0 0 8px rgba(61,220,151,.7))}
+textarea,input[type=search]{width:100%;border:1px solid var(--input-line);border-radius:16px;background:var(--input);padding:14px;font-size:15px;resize:none;color:var(--ink)}
+textarea::placeholder,input::placeholder{color:var(--faint)}
+input[type=search]{padding-left:44px;height:50px}
+.topbar{display:flex;align-items:center;gap:10px;min-height:44px}
+.topbar .ttl{flex:1;text-align:center;font-size:17px;font-weight:700}
+.iconbtn{width:42px;height:42px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--ink);display:grid;place-items:center;flex:none}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;letter-spacing:1.5px}
+.hero-shield{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;padding:4px 0 6px}
+.hero-shield.dim svg{filter:grayscale(.85) brightness(.75)}
+.hero-count{font-size:34px;font-weight:800;letter-spacing:-.5px;color:var(--accent);text-shadow:0 0 24px rgba(61,220,151,.45);margin-top:-6px}
+.hero-title{font-size:20px;font-weight:700;color:#8EF3C6}
+.warnrow{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 14px;border-radius:18px;background:linear-gradient(180deg,rgba(233,196,106,.12),rgba(233,196,106,.04));border:1px solid rgba(233,196,106,.32)}
+.result{border-radius:24px;overflow:hidden;background:var(--glass);border:1px solid var(--line)}
+.verdict{padding:18px;border-radius:20px;display:flex;gap:12px;align-items:flex-start;color:#fff}
+.verdict.high{background:linear-gradient(180deg,rgba(255,90,78,.32),rgba(120,20,20,.25));border:1px solid rgba(255,107,97,.45)}
+.verdict.mid{background:linear-gradient(180deg,rgba(245,185,58,.28),rgba(110,70,10,.2));border:1px solid rgba(245,193,90,.45)}
+.verdict.link,.verdict.none{background:linear-gradient(180deg,rgba(61,220,151,.24),rgba(10,70,45,.2));border:1px solid rgba(75,227,160,.45)}
+.reasons{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;font-size:14px}
+.reasons li{display:flex;gap:10px;align-items:flex-start}.reasons li::before{content:"";flex:none;width:12px;height:12px;border-radius:50%;border:2.5px solid var(--rc,var(--accent));margin-top:3px}
+.host{display:flex;align-items:center;gap:12px;padding:6px 2px;font-size:15px;overflow-wrap:anywhere}
+.avatar{flex:none;width:46px;height:46px;border-radius:50%;color:#fff;display:grid;place-items:center;font-weight:700;font-size:17px;overflow:hidden;box-shadow:0 0 0 2px rgba(61,220,151,.25)}
 .avatar img{width:100%;height:100%;object-fit:cover;display:block}
-.badge{display:inline-block;min-width:20px;padding:1px 6px;border-radius:999px;background:var(--accent);color:#fff;font-size:12px;font-weight:600;text-align:center}
-.tag{padding:2px 6px;border-radius:6px;background:var(--bad-bg);color:var(--bad);font-size:11px;font-weight:700}
-.thread{background:var(--thread);border-top:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:8px}
-.bubble{align-self:flex-start;max-width:85%;background:var(--bubble);border-radius:16px 16px 16px 5px;padding:8px 12px;box-shadow:0 1px 1px rgba(0,0,0,.08);overflow-wrap:anywhere}
+.badge{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:12px;font-weight:800}
+.tag{padding:2px 7px;border-radius:7px;background:var(--bad-bg);color:var(--bad);font-size:11px;font-weight:700}
+.thread{background:rgba(0,0,0,.18);border-top:1px solid var(--divider);padding:12px;display:flex;flex-direction:column;gap:8px}
+.bubble{align-self:flex-start;max-width:85%;background:var(--bubble);border:1px solid var(--divider);border-radius:18px 18px 18px 6px;padding:9px 12px;overflow-wrap:anywhere}
 .bubble .text{white-space:pre-wrap}
 .bubble .meta{display:flex;justify-content:flex-end;gap:4px;font-size:11px;color:var(--muted);margin-top:4px}
-.bubble .pic{width:210px;max-width:100%;min-height:90px;border-radius:11px;background:var(--media);display:grid;place-items:center;margin-bottom:6px;color:var(--muted);overflow:hidden}
+.bubble .pic{width:210px;max-width:100%;min-height:90px;border-radius:12px;background:var(--media);display:grid;place-items:center;margin-bottom:6px;color:var(--muted);overflow:hidden}
 .bubble .pic img{display:block;max-width:100%;max-height:240px;object-fit:contain}
-.chart{display:flex;align-items:flex-end;gap:6px;height:128px;margin-top:14px;border-bottom:1px solid var(--line)}
+.chart{position:relative;display:flex;align-items:flex-end;gap:6px;height:150px;margin-top:10px;padding-left:24px;background:repeating-linear-gradient(180deg,rgba(255,255,255,.05) 0 1px,transparent 1px 37.5px)}
 .chart .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;min-width:0}
-.chart .bar{width:100%;max-width:30px;border-radius:6px 6px 2px 2px;background:var(--bar-dim)}
-.chart .bar.top{background:var(--grad)}
+.chart .bar{width:100%;max-width:18px;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,#3DDC97,#14724A)}
+.chart .bar.top{background:linear-gradient(180deg,#9AF7CF,#2CC27F);box-shadow:0 0 14px rgba(61,220,151,.55)}
 .chart .v{font-size:11px;color:var(--muted)}
-.axis{display:flex;gap:6px;margin-top:6px}.axis span{flex:1;text-align:center;font-size:11px;color:var(--muted);min-width:0;white-space:nowrap}
-.meter{height:8px;border-radius:99px;background:var(--divider);overflow:hidden}.meter i{display:block;height:100%;border-radius:99px;background:var(--grad)}
-.hero{background:var(--grad);color:#fff;border:0;border-radius:24px;padding:18px;display:flex;flex-direction:column;gap:16px;box-shadow:0 12px 28px rgba(37,99,235,.28)}
-.hero .notice{background:rgba(255,255,255,.16);color:#fff}
-.secret{font-family:ui-monospace,Menlo,monospace;font-size:15px;background:var(--input);border:1px dashed var(--input-line);border-radius:14px;padding:14px;overflow-wrap:anywhere;user-select:all}
+.chart .yax{position:absolute;left:0;top:-6px;bottom:-6px;display:flex;flex-direction:column;justify-content:space-between;font-size:10px;color:var(--faint)}
+.axis{display:flex;gap:6px;margin-top:6px;padding-left:24px}.axis span{flex:1;text-align:center;font-size:11px;color:var(--muted);min-width:0;white-space:nowrap}
+.meter{height:8px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden}.meter i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#2CC27F,#86F2C4)}
+.secret{font-family:ui-monospace,Menlo,monospace;font-size:15px;background:var(--input);border:1px dashed rgba(233,196,106,.45);color:#F5DFA4;border-radius:16px;padding:14px;overflow-wrap:anywhere;user-select:all}
 .field{display:flex;flex-direction:column;gap:6px}.field label{font-size:13px;font-weight:600;color:var(--muted)}
-.field input{width:100%;height:48px;border:1px solid var(--input-line);border-radius:14px;background:var(--input);padding:0 14px;font-size:15px}
+.field input{width:100%;height:50px;border:1px solid var(--input-line);border-radius:16px;background:var(--input);padding:0 14px;font-size:15px;color:var(--ink)}
 .sheet-error{display:none}.sheet-error.on{display:flex}
-.ring{position:relative;width:76px;height:76px;flex:none}.ring svg{display:block}.ring .mid{position:absolute;inset:0;display:grid;place-items:center}
-.sheet-wrap{position:fixed;inset:0;background:rgba(8,14,24,.5);display:flex;align-items:flex-end;justify-content:center;z-index:10}
-.sheet{width:100%;max-width:560px;background:var(--card);border-radius:24px 24px 0 0;padding:10px 20px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
-.grab{align-self:center;width:40px;height:5px;border-radius:99px;background:var(--line)}
-.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:12px;font-size:14px;z-index:20;max-width:90vw;text-align:center}
+.sheet-wrap{position:fixed;inset:0;background:rgba(1,6,4,.66);display:flex;align-items:flex-end;justify-content:center;z-index:10;backdrop-filter:blur(3px)}
+.sheet{width:100%;max-width:560px;background:linear-gradient(180deg,#0E241A,#081610);border-top:1px solid var(--line);border-radius:28px 28px 0 0;padding:10px 20px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;box-shadow:0 -20px 50px rgba(0,0,0,.5)}
+.grab{align-self:center;width:40px;height:5px;border-radius:99px;background:rgba(255,255,255,.16)}
+.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#123326;border:1px solid var(--line);color:var(--ink);padding:11px 16px;border-radius:14px;font-size:14px;z-index:20;max-width:90vw;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .steps{margin:0;padding:0;list-style:none}
-.steps li{display:flex;gap:14px;padding:14px 16px;border-bottom:1px solid var(--divider)}.steps li:last-child{border-bottom:0}
-.num{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;background:var(--divider);color:var(--muted)}
-.num.now{background:var(--accent);color:#fff}.num.done{background:var(--ok-bg);color:var(--ok)}
-.skeleton{height:120px;border-radius:18px;background:var(--card);border:1px solid var(--line);opacity:.6}
+.steps li{display:flex;gap:14px;padding:14px 16px;border-bottom:1px solid var(--divider);align-items:center}.steps li:last-child{border-bottom:0}
+.num{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;border:2px solid rgba(61,220,151,.55);color:var(--accent);background:rgba(61,220,151,.08)}
+.num.now{background:var(--grad);color:var(--on-accent);border-color:transparent}.num.done{background:var(--ok-bg);color:var(--ok)}
+.skeleton{height:120px;border-radius:20px;background:var(--glass);border:1px solid var(--line);opacity:.6}
+.art{display:flex;justify-content:center}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 [hidden]{display:none!important}
 </style>
@@ -303,6 +316,103 @@ const T = {
   },
 };
 
+Object.assign(T.uz, {
+  allActive: "Barcha rejimlar faol", someActive: (n) => n + " ta rejim yoqilgan", noneActive: "Rejimlarni yoqing",
+  threats: "Tahdidlar", autoShort: "Avto o‘chirilgan", warnShort: "Ogohlantirish", fixSub: "Sozlamalarni tekshiring",
+  protectSettings: "Himoya sozlamalari", checkHero: "Havola yoki xabarni tekshiring", reasonsFound: "Aniqlangan sabablar:",
+  adviceTitle: "Maslahat:", again: "Yana tekshirish", domainLabel: "Domen", howFix: "Qanday tuzatish?",
+  onbTitle: "Qalqon — sizning raqamli himoyangiz", onbSub: "Telegramdagi xavfli havola va xabarlarni oldindan aniqlang.", later: "Keyinroq",
+  okDone: "Yaxshi", successText: "Endi kanal va guruhlarda to‘liq nazoratni davom ettirishingiz mumkin.",
+  subTitle2: "Kanalga obuna bo‘ling", generalKpi: "Umumiy ko‘rsatkichlar", top5: "Top 5 chatlar", kindsShort: "Tahdid turlari",
+  rcConnected: "Ulangan kanallar va guruhlar", rcBackupYes: "Zaxira: bor", rcBackupNo: "Zaxira: yo‘q", rcKeyShort: "Zaxira kalit",
+});
+Object.assign(T.ru, {
+  allActive: "Все режимы включены", someActive: (n) => "Включено режимов: " + n, noneActive: "Включите режимы",
+  threats: "Угрозы", autoShort: "Автоудалено", warnShort: "Предупреждения", fixSub: "Проверьте настройки",
+  protectSettings: "Настройки защиты", checkHero: "Проверьте ссылку или сообщение", reasonsFound: "Обнаруженные причины:",
+  adviceTitle: "Совет:", again: "Проверить ещё", domainLabel: "Домен", howFix: "Как исправить?",
+  onbTitle: "Qalqon — ваша цифровая защита", onbSub: "Заранее распознаёт опасные ссылки и сообщения в Telegram.", later: "Позже",
+  okDone: "Отлично", successText: "Теперь вы снова полностью управляете каналами и группами.",
+  subTitle2: "Подпишитесь на канал", generalKpi: "Общие показатели", top5: "Топ-5 чатов", kindsShort: "Типы угроз",
+  rcConnected: "Подключённые каналы и группы", rcBackupYes: "Резерв: есть", rcBackupNo: "Резерв: нет", rcKeyShort: "Резервный ключ",
+});
+
+/* ---------- illustrations (inline SVG, ids made unique per call) ---------- */
+let artSeq = 0;
+function shieldArt(size = 176, glyph = "check") {
+  const k = "a" + (++artSeq);
+  const mark = glyph === "refresh"
+    ? `<path d="M78 92a24 24 0 0 1 41-14l6 6M122 96a24 24 0 0 1-41 14l-6-6" fill="none" stroke="#86F5C6" stroke-width="9" stroke-linecap="round"/><path d="M126 70v15h-15M74 122v-15h15" fill="none" stroke="#86F5C6" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`
+    : `<path d="M74 94l18 18 35-37" fill="none" stroke="#86F5C6" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 200 200" aria-hidden="true">
+    <defs>
+      <radialGradient id="${k}g" cx="50%" cy="52%" r="50%"><stop offset="0" stop-color="#36E49C" stop-opacity=".55"/><stop offset=".6" stop-color="#36E49C" stop-opacity=".12"/><stop offset="1" stop-color="#36E49C" stop-opacity="0"/></radialGradient>
+      <linearGradient id="${k}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34D58E"/><stop offset="1" stop-color="#0A5E3E"/></linearGradient>
+      <linearGradient id="${k}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#D2FFE9"/><stop offset=".45" stop-color="#46E6A6"/><stop offset="1" stop-color="#0D6E49"/></linearGradient>
+      <linearGradient id="${k}i" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0F4430"/><stop offset="1" stop-color="#052116"/></linearGradient>
+    </defs>
+    <circle cx="100" cy="104" r="98" fill="url(#${k}g)"/>
+    <ellipse cx="100" cy="152" rx="92" ry="22" fill="none" stroke="#46E6A6" stroke-opacity=".35" stroke-width="2"/>
+    <ellipse cx="100" cy="152" rx="74" ry="16" fill="#46E6A6" fill-opacity=".14"/>
+    <ellipse cx="100" cy="152" rx="56" ry="10" fill="none" stroke="#86F5C6" stroke-opacity=".5" stroke-width="1.5"/>
+    <path d="M100 20l60 21v43c0 41-26 70-60 85-34-15-60-44-60-85V41z" fill="url(#${k}b)" stroke="url(#${k}r)" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M100 37l46 16v33c0 32-20 55-46 67-26-12-46-35-46-67V53z" fill="url(#${k}i)" stroke="#5FF0B4" stroke-opacity=".55" stroke-width="1.6"/>
+    ${mark}
+    <path d="M56 50c14-6 29-11 44-13" stroke="#fff" stroke-opacity=".4" stroke-width="3" stroke-linecap="round" fill="none"/>
+  </svg>`;
+}
+function checkArt() {
+  const k = "a" + (++artSeq);
+  return `<svg width="190" height="150" viewBox="0 0 190 150" aria-hidden="true">
+    <defs><linearGradient id="${k}p" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1B4A36"/><stop offset="1" stop-color="#0A2219"/></linearGradient>
+      <linearGradient id="${k}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3FE3A0"/><stop offset="1" stop-color="#0B6B47"/></linearGradient></defs>
+    <ellipse cx="92" cy="128" rx="78" ry="14" fill="#3DDC97" fill-opacity=".1" stroke="#3DDC97" stroke-opacity=".25"/>
+    <rect x="44" y="10" width="94" height="112" rx="14" fill="url(#${k}p)" stroke="#3DDC97" stroke-opacity=".45" stroke-width="1.5"/>
+    <path d="M60 32h62M60 44h62M60 56h40" stroke="#86F5C6" stroke-opacity=".35" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="90" cy="84" r="22" fill="#0A2A1D" stroke="#86F5C6" stroke-opacity=".7" stroke-width="2"/>
+    <path d="M86 88a6 6 0 0 0 8.5 0l5-5a6 6 0 0 0-8.5-8.5l-1.5 1.5M94 80a6 6 0 0 0-8.5 0l-5 5a6 6 0 0 0 8.5 8.5l1.5-1.5" stroke="#B5FADC" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+    <path d="M148 64l22 8v16c0 15-9 25-22 31-13-6-22-16-22-31V72z" fill="url(#${k}s)" stroke="#C8FFE6" stroke-opacity=".7" stroke-width="2"/>
+    <path d="M139 90l6 6 12-13" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+}
+function crownArt() {
+  const k = "a" + (++artSeq);
+  return `<svg width="150" height="120" viewBox="0 0 150 120" aria-hidden="true">
+    <defs><radialGradient id="${k}g" cx="50%" cy="55%" r="50%"><stop offset="0" stop-color="#F2C95C" stop-opacity=".45"/><stop offset="1" stop-color="#F2C95C" stop-opacity="0"/></radialGradient>
+      <linearGradient id="${k}c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FCE7A8"/><stop offset="1" stop-color="#C8902E"/></linearGradient></defs>
+    <circle cx="75" cy="62" r="58" fill="url(#${k}g)"/>
+    <path d="M30 86l-6-44 26 20 25-34 25 34 26-20-6 44z" fill="url(#${k}c)" stroke="#FFF3CC" stroke-opacity=".7" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="30" y="88" width="90" height="12" rx="4" fill="url(#${k}c)"/>
+    <circle cx="75" cy="70" r="6" fill="#0F5A3B" stroke="#B5FADC" stroke-width="2"/>
+    <circle cx="24" cy="40" r="4" fill="#FCE7A8"/><circle cx="75" cy="25" r="4.5" fill="#FCE7A8"/><circle cx="126" cy="40" r="4" fill="#FCE7A8"/>
+  </svg>`;
+}
+function successArt() {
+  const k = "a" + (++artSeq);
+  return `<svg width="170" height="170" viewBox="0 0 170 170" aria-hidden="true">
+    <defs><radialGradient id="${k}g" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#36E49C" stop-opacity=".5"/><stop offset="1" stop-color="#36E49C" stop-opacity="0"/></radialGradient></defs>
+    <circle cx="85" cy="85" r="82" fill="url(#${k}g)"/>
+    <circle cx="85" cy="85" r="46" fill="#0B2A1D" stroke="#5BEBAE" stroke-width="5"/>
+    <path d="M66 86l13 13 26-28" fill="none" stroke="#86F5C6" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <g fill="#E9C46A"><circle cx="30" cy="48" r="3"/><circle cx="142" cy="44" r="3.5"/><circle cx="150" cy="104" r="2.5"/><circle cx="24" cy="112" r="2.5"/><circle cx="85" cy="16" r="3"/></g>
+    <g stroke="#5BEBAE" stroke-width="3" stroke-linecap="round"><path d="M44 30l4 7M126 26l-4 7M156 76h-7M14 78h7"/></g>
+  </svg>`;
+}
+function gauge(score, color) {
+  const c = 2 * Math.PI * 56, len = (Math.max(0, Math.min(100, score)) / 100) * c;
+  return `<div style="position:relative;width:150px;height:150px;margin:6px auto 0">
+    <svg width="150" height="150" viewBox="0 0 150 150" role="img" aria-label="${score} / 100">
+      <circle cx="75" cy="75" r="56" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="12"/>
+      <circle cx="75" cy="75" r="56" fill="none" style="stroke:${color};filter:drop-shadow(0 0 8px ${color})" stroke-width="12" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 75 75)"/></svg>
+    <div style="position:absolute;inset:0;display:grid;place-items:center;text-align:center"><div><div style="font-size:44px;font-weight:800;letter-spacing:-1px;line-height:1">${score}</div><div class="muted small">/100</div></div></div></div>`;
+}
+function donut(parts) {
+  const total = parts.reduce((a, p) => a + p.value, 0) || 1, c = 2 * Math.PI * 40;
+  let acc = 0;
+  const arcs = parts.map((p) => { const len = p.value / total * c; const out = `<circle cx="55" cy="55" r="40" fill="none" style="stroke:${p.color}" stroke-width="16" stroke-dasharray="${Math.max(len - 2, 0.5).toFixed(1)} ${c.toFixed(1)}" stroke-dashoffset="${(-acc).toFixed(1)}" transform="rotate(-90 55 55)"/>`; acc += len; return out; }).join("");
+  return `<svg width="110" height="110" viewBox="0 0 110 110" role="img" aria-label="${esc(parts.map((p) => p.label + " " + p.value).join(", "))}"><circle cx="55" cy="55" r="40" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="16"/>${arcs}</svg>`;
+}
+
 const ICON = {
   home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
@@ -321,6 +431,12 @@ const ICON = {
   plus: '<path d="M12 5v14M5 12h14"/>', out: '<path d="M7 17L17 7M9 7h8v8"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/>', back: '<path d="M15 6l-6 6 6 6"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>',
+  bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+  scan: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>', paste: '<rect x="7" y="4" width="10" height="4" rx="1.5"/><path d="M8 6H6.5A1.5 1.5 0 0 0 5 7.5v12A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-12A1.5 1.5 0 0 0 17.5 6H16"/>',
+  checkc: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
 };
 const svg = (name, size = 20, width = 2) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
 
@@ -330,10 +446,10 @@ const t = () => T[S.lang] || T.uz;
 const mediaUrls = [];
 const avatarUrls = new Map();  // chat id -> blob URL ("" = no photo); kept for the whole session
 
+// Qalqon's brand look is always the dark emerald theme, whatever Telegram's own theme is.
 function applyTheme() {
-  const dark = tg && tg.colorScheme === "dark";
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
-  if (tg) { try { tg.setHeaderColor(dark ? "#0F1621" : "#F4F6F9"); tg.setBackgroundColor(dark ? "#0F1621" : "#F4F6F9"); } catch (e) {} }
+  document.documentElement.dataset.theme = "dark";
+  if (tg) { try { tg.setHeaderColor("#07160F"); tg.setBackgroundColor("#050E0A"); if (tg.setBottomBarColor) tg.setBottomBarColor("#040C08"); } catch (e) {} }
 }
 function haptic(kind) { try { tg && tg.HapticFeedback && (kind === "ok" ? tg.HapticFeedback.notificationOccurred("success") : tg.HapticFeedback.selectionChanged()); } catch (e) {} }
 
@@ -405,85 +521,84 @@ function timeText(epoch) {
 function renderHome() {
   const m = t(), st = S.state, set = st.settings;
   const active = ["auto", "warning", "history"].filter((k) => set[k]).length;
-  const circ = 2 * Math.PI * 32, dash = (circ * Math.max(active, 0.05) / 3).toFixed(1) + " " + circ.toFixed(1);
-  const ring = "#fff";
   const problems = [];
   if (st.connected && st.rights_checked) {
     if (set.auto && !st.rights.delete) problems.push(m.noDelete);
     if (set.warning && !st.rights.reply) problems.push(m.noReply);
   }
-  const stats = st.stats;
+  const stats = st.stats || { total: "—", deleted: "—", alerted: "—" };
   const recent = (st.recent || []).map((ev) => `<div class="row">
       <span class="icon ${ev.category === "apk" ? "bad" : "warn"}">${ev.category === "apk" ? "APK" : svg(ev.category === "link" ? "link" : "msg", 18)}</span>
       <span class="grow"><span class="title">${esc(ev.label)}</span><span class="info">${esc(m.cats[ev.category])} · ${esc(m.actions[ev.action] || ev.action)}</span></span>
       <span class="small muted">${esc(timeText(ev.at))}</span></div>`).join("");
+  const modeLine = (key, title, icon) => `<button class="row" role="switch" aria-checked="${set[key]}" data-setting="${key}" style="min-height:50px">
+      <span style="color:${set[key] ? "var(--accent)" : "var(--faint)"};display:grid">${svg(icon, 20)}</span>
+      <span class="grow" style="font-size:15px">${esc(title)}</span><span class="switch"></span></button>`;
   return `<div class="screen">
-    <header style="display:flex;align-items:center;gap:10px;padding-top:4px">
-      <span style="width:36px;height:36px;border-radius:11px;background:var(--grad);color:#fff;display:grid;place-items:center">${svg("shield")}</span>
-      <div class="grow"><div class="small muted">${esc(m.hello)}</div><div style="font-size:17px;font-weight:700">${esc(st.first_name || "")}</div></div>
-      <span class="pill ${st.connected ? "ok" : "bad"}"><span class="dot"></span>${esc(st.connected ? m.connected : m.notConnected)}</span>
-    </header>
-    <section class="hero">
-      <div style="display:flex;align-items:center;gap:16px">
-        <div class="ring"><svg width="76" height="76" viewBox="0 0 76 76" role="img" aria-label="${esc(m.modesOn(active))}">
-          <circle cx="38" cy="38" r="32" fill="none" style="stroke:rgba(255,255,255,.25)" stroke-width="7"/>
-          <circle cx="38" cy="38" r="32" fill="none" style="stroke:${ring}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${dash}" transform="rotate(-90 38 38)"/></svg>
-          <span class="mid" style="color:${ring}">${svg("shield", 26)}</span></div>
-        <div class="grow"><div style="font-size:22px;font-weight:700;letter-spacing:-.4px">${esc(active === 0 ? m.off : active === 3 ? m.full : m.active)}</div>
-          <div style="font-size:14px;margin-top:3px;opacity:.9">${esc(m.modesOn(active))}</div></div>
-      </div>
-      ${problems.map((p) => `<button class="notice" data-go="settings" style="border:0;width:100%;text-align:left;align-items:center">${svg("alert", 18)}<span class="grow">${esc(p)}</span><b>${esc(m.fix)}</b></button>`).join("")}
+    <header class="topbar"><span class="brand grow">${svg("shield", 26, 2)}QALQON</span>
+      <button class="iconbtn" data-go="settings" aria-label="${esc(m.nav[4])}">${svg("menu", 20)}</button></header>
+    <div style="display:flex;align-items:center;gap:12px">
+      <div class="grow"><div style="font-size:15px;color:var(--muted)">${esc(m.hello)}</div>
+        <div style="font-size:22px;font-weight:800;letter-spacing:-.3px">${esc(st.first_name || "")}!</div></div>
+      <span class="pill ${st.connected ? "ok" : "bad"}">${esc(st.connected ? m.connected : m.notConnected)}${st.connected ? svg("checkc", 16) : ""}</span>
+    </div>
+    <section class="hero-shield ${active === 0 ? "dim" : ""}">${shieldArt(180)}
+      <div class="hero-count">${active} / 3</div>
+      <div class="hero-title">${esc(active === 0 ? m.off : active === 3 ? m.full : m.active)}</div>
+      <div class="small muted">${esc(active === 3 ? m.allActive : active === 0 ? m.noneActive : m.someActive(active))}</div></section>
+    <div class="stats">
+      <button class="stat" data-go="report" style="color:inherit"><span class="ic">${svg("shield", 24)}</span><b>${stats.total}</b><span>${esc(m.threats)}</span></button>
+      <button class="stat" data-go="report" style="color:inherit"><span class="ic">${svg("trash", 24)}</span><b>${stats.deleted}</b><span>${esc(m.autoShort)}</span></button>
+      <button class="stat amber" data-go="report" style="color:inherit"><span class="ic">${svg("alert", 24)}</span><b>${stats.alerted}</b><span>${esc(m.warnShort)}</span></button></div>
+    ${problems.map((p) => `<div class="warnrow"><span style="color:var(--gold);display:grid">${svg("alert", 24)}</span>
+      <span class="grow"><span style="display:block;font-size:14px;font-weight:600">${esc(p)}</span><span class="info" style="font-size:12px">${esc(m.fixSub)}</span></span>
+      <button class="btn gold small" data-go="settings">${esc(m.fix)}</button></div>`).join("")}
+    <button class="btn" data-go="check" style="min-height:56px;font-size:17px">${svg("search", 22, 2.4)}${esc(m.check)}</button>
+    <section class="card">
+      <div style="display:flex;align-items:center;padding:14px 14px 4px"><h2 class="grow">${esc(m.protectSettings)}</h2><span class="muted" style="display:grid">${svg("sliders", 20)}</span></div>
+      ${modeLine("auto", m.auto[0], "shield")}${modeLine("warning", m.warning[0], "shield")}${modeLine("history", m.history[0], "lock")}
+      <button class="row" data-go="recovery" style="min-height:56px"><span class="icon" style="width:34px;height:34px;border-radius:50%">${svg("key", 18)}</span>
+        <span class="grow" style="font-size:15px;font-weight:600">${esc(m.rcEntry[0])}</span>${svg("chev", 18)}</button>
     </section>
-    <button class="card" data-go="check" style="display:flex;align-items:center;gap:12px;padding:0 14px;min-height:54px;color:var(--muted);width:100%;text-align:left">
-      ${svg("search")}<span class="grow">${esc(m.quick)}</span><span class="chip">${esc(m.check)}</span></button>
-    <section class="section"><h2>${esc(m.modes)}</h2><div class="card">
-      ${modeRow("auto", set.auto, m.auto[0], m.auto[1], "trash", "violet")}
-      ${modeRow("warning", set.warning, m.warning[0], m.warning[1], "msg", "amber")}
-      ${modeRow("history", set.history, m.history[0], st.history_durable ? m.history[1] : m.historyRam, "clock", "teal")}
-    </div></section>
-    <button class="card row" data-go="recovery" style="border:1px solid var(--line);border-radius:18px;min-height:66px">
-      <span class="icon">${svg("key")}</span>
-      <span class="grow"><span class="title">${esc(m.rcEntry[0])}</span><span class="info">${esc(m.rcEntry[1])}</span></span>${svg("chev", 16)}</button>
-    ${stats ? `<section class="section"><div style="display:flex;align-items:center;margin:0 4px"><h2 style="margin:0">${esc(m.last7)}</h2>
-        <button class="btn link" data-go="report" style="margin-left:auto;min-height:32px;padding:0;font-size:14px">${esc(m.more)}</button></div>
-      <div class="stats"><div class="stat red"><b>${stats.total}</b><span>${esc(m.found)}</span></div>
-        <div class="stat green"><b>${stats.deleted}</b><span>${esc(m.deleted)}</span></div>
-        <div class="stat amber"><b>${stats.alerted}</b><span>${esc(m.alerted)}</span></div></div></section>` : ""}
     <section class="section"><h2>${esc(m.recent)}</h2>
       ${recent ? `<div class="card">${recent}</div>` : `<div class="empty">${esc(m.noEvents)}</div>`}</section>
   </div>`;
 }
 
+const LEVEL_COLOR = { high: "#FF5A4E", mid: "#F5B93A", link: "#4BE3A0", none: "#4BE3A0" };
 function renderCheck() {
   const m = t(), r = S.scanResult;
-  let result = `<div class="empty">${m.resultHere}</div>`;
   if (r) {
-    const [level, hint] = m.levels[r.level];
+    const [level, hint] = m.levels[r.level], color = LEVEL_COLOR[r.level];
     const reasons = r.reasons.length ? r.reasons : [m.noReason];
-    result = `<section class="result" aria-live="polite">
-      <div class="band ${r.level}"><span class="ico">${svg(r.level === "high" || r.level === "mid" ? "alert" : "shield", 24)}</span>
-        <div class="grow"><div style="font-size:19px;font-weight:700">${esc(level)}</div><div style="font-size:13px;opacity:.92">${esc(hint)}</div></div>
-        <div style="text-align:right"><div style="font-size:24px;font-weight:700">${r.score}</div><div style="font-size:11px;opacity:.92">/ 100</div></div></div>
-      <div class="pad" style="display:flex;flex-direction:column;gap:12px">
-        ${r.hosts.map((h) => `<div class="host">${svg("link", 18)}<span>${esc(h)}</span></div>`).join("")}
-        <div><div class="small muted" style="font-weight:600;margin-bottom:8px">${esc(m.why[r.level])}</div>
-          <ul class="reasons">${reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
-        <div class="notice ${r.level === "high" ? "bad" : r.level === "mid" ? "warn" : "info"}">${esc(m.advice[r.level])}</div>
-      </div></section>`;
+    return `<div class="screen" aria-live="polite">
+      <header class="topbar"><button class="iconbtn" data-act="scan-back" aria-label="${esc(m.rcBack)}">${svg("back", 20)}</button>
+        <span class="ttl">${esc(m.checkTitle)}</span><span style="width:42px"></span></header>
+      <section class="result" style="padding:16px;display:flex;flex-direction:column;gap:16px">
+        <div class="verdict ${r.level}"><span style="color:${color};display:grid;flex:none">${svg(r.level === "high" || r.level === "mid" ? "alert" : "checkc", 30, 2.2)}</span>
+          <div><div style="font-size:22px;font-weight:800;color:${color}">${esc(level)}</div><div style="font-size:13px;opacity:.85;margin-top:2px">${esc(hint)}</div></div></div>
+        ${gauge(r.score, color)}
+        ${r.hosts.map((h) => `<div class="host"><span class="muted" style="display:grid">${svg("globe", 24, 1.8)}</span><span><span class="small muted" style="display:block">${esc(m.domainLabel)}</span><b style="font-size:16px">${esc(h)}</b></span></div>`).join("")}
+        <div><div style="font-weight:700;margin-bottom:10px">${esc(m.reasonsFound)}</div>
+          <ul class="reasons" style="--rc:${color}">${reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
+        <div class="notice gold"><span style="color:var(--gold);display:grid;flex:none">${svg("bulb", 24)}</span>
+          <span><b style="display:block;color:var(--gold)">${esc(m.adviceTitle)}</b>${esc(m.advice[r.level])}</span></div>
+      </section>
+      <button class="btn outline" data-act="scan-back">${esc(m.again)}</button></div>`;
   }
-  return `<div class="screen">${header(m.checkTitle, m.checkSub)}
-    <section class="card pad" style="border-radius:20px;display:flex;flex-direction:column;gap:12px">
-      <div style="display:flex;align-items:center"><label for="scan" class="small muted" style="font-weight:600">${esc(m.input)}</label>
-        <button class="chip" data-act="paste" style="margin-left:auto">${esc(m.paste)}</button></div>
-      <textarea id="scan" rows="4" maxlength="4096" placeholder="${esc(m.placeholder)}">${esc(S.scanText)}</textarea>
-      <div style="display:flex;gap:8px"><button class="btn" data-act="scan" style="flex:1" ${S.busy ? "disabled" : ""}>${esc(m.check)}</button>
-        <button class="btn ghost" data-act="scan-clear" aria-label="${esc(m.clear)}" style="width:50px;padding:0">${svg("x")}</button></div>
-    </section>
-    ${result}
-    <p class="small muted" style="margin:0 4px;display:flex;gap:8px">${svg("lock", 16)}<span>${esc(m.privacy)}</span></p></div>`;
+  return `<div class="screen">
+    <header class="topbar"><span style="width:42px"></span><span class="ttl">${esc(m.checkTitle)}</span><span class="iconbtn" aria-hidden="true">${svg("scan", 20)}</span></header>
+    <div class="art">${checkArt()}</div>
+    <h1 class="center" style="font-size:21px;margin-top:-4px">${esc(m.checkHero)}</h1>
+    <label for="scan" class="sr">${esc(m.input)}</label>
+    <textarea id="scan" rows="4" maxlength="4096" placeholder="${esc(m.placeholder)}">${esc(S.scanText)}</textarea>
+    <button class="btn" data-act="paste">${svg("paste", 20)}${esc(m.paste)}</button>
+    <button class="btn deep" data-act="scan" ${S.busy ? "disabled" : ""}>${esc(m.check)}</button>
+    <button class="btn outline" data-act="scan-clear">${esc(m.clear)}</button>
+    <p class="small muted center" style="margin:4px 0 0;display:flex;gap:8px;justify-content:center">${svg("lock", 16)}<span>${esc(m.privacy)}</span></p></div>`;
 }
 
-const AVATAR = ["#2F6FDB", "#0F766E", "#7C3AED", "#B45309", "#BE185D", "#4B5563"];
+const AVATAR = ["#1E9E68", "#2E7D8C", "#6D5BD0", "#B7832F", "#B5476B", "#3E5A50"];
 function renderHistory() {
   const m = t(), h = S.history;
   const top = header(m.historyTitle, m.historySub, h && h.enabled ? `<button class="card" data-act="clear-history" aria-label="${esc(m.clearTitle)}" style="width:44px;height:44px;border-radius:14px;display:grid;place-items:center;color:var(--bad)">${svg("trash")}</button>` : "");
@@ -523,38 +638,46 @@ function renderHistory() {
 
 function renderReport() {
   const m = t(), r = S.report[S.period];
-  const seg = `<div class="seg" role="tablist" style="flex:none"><button role="tab" aria-selected="${S.period === 7}" data-period="7">${esc(m.d7)}</button><button role="tab" aria-selected="${S.period === 30}" data-period="30">${esc(m.d30)}</button></div>`;
-  if (!r) return `<div class="screen">${header(m.reportTitle, m.reportSub, seg)}<div class="skeleton"></div></div>`;
-  const max = Math.max(1, ...r.counts);
+  const seg = `<div class="seg" role="tablist"><button role="tab" aria-selected="${S.period === 7}" data-period="7">${esc(m.d7)}</button><button role="tab" aria-selected="${S.period === 30}" data-period="30">${esc(m.d30)}</button></div>`;
+  const top = `<header class="topbar"><span class="grow" style="font-size:22px;font-weight:800">${esc(m.reportTitle)}</span></header>${seg}`;
+  if (!r) return `<div class="screen">${top}<div class="skeleton"></div></div>`;
+  const max = Math.max(1, ...r.counts), yTop = Math.max(4, Math.ceil(max / 4) * 4);
   const labels = r.counts.map((_, i) => {
     const d = new Date((r.first_day + i * 86400 + 5 * 3600) * 1000);  // Tashkent calendar day
     if (r.days === 7) return WEEKDAYS[S.lang][d.getUTCDay()];
     return (i % 7 === 0 || i === r.days - 1) ? d.getUTCDate() + (S.lang === "uz" ? "-" : " ") + MONTHS[S.lang][d.getUTCMonth()] : "";
   });
-  const bars = r.counts.map((v) => `<div class="col">${r.days === 7 ? `<span class="v">${v}</span>` : ""}<span class="bar ${v === max && v > 0 ? "top" : ""}" style="height:${Math.max(3, Math.round(v / max * 96))}px"></span></div>`).join("");
-  const kmax = Math.max(1, ...r.categories.map((c) => c.count));
+  const bars = r.counts.map((v) => `<div class="col"><span class="bar ${v === max && v > 0 ? "top" : ""}" style="height:${Math.max(3, Math.round(v / yTop * 150))}px"></span></div>`).join("");
+  const colors = { link: "#3DDC97", apk: "#1E9E68", text: "#E9C46A" };
+  const parts = r.categories.map((c) => ({ label: m.catsLong[c.key], value: c.count, color: colors[c.key] || "#3DDC97" }));
+  const sum = parts.reduce((a, p) => a + p.value, 0) || 1;
   const src = r.sources, ph = src.phishing;
-  return `<div class="screen">${header(m.reportTitle, m.reportSub, seg)}
-    <section class="card pad" style="border-radius:20px">
-      <div style="display:flex;align-items:baseline;gap:8px"><span style="font-size:36px;font-weight:700;letter-spacing:-1px">${r.total}</span><span class="muted" style="font-size:14px">${esc(m.foundN)}</span></div>
-      <div class="chart" role="img" aria-label="${esc(r.counts.join(", "))}" style="gap:${r.days === 7 ? 8 : 2}px">${bars}</div>
-      <div class="axis" style="gap:${r.days === 7 ? 8 : 2}px">${labels.map((l) => `<span>${esc(l)}</span>`).join("")}</div></section>
-    <div class="stats"><div class="stat green"><b>${r.deleted}</b><span>${esc(m.autoDeleted)}</span></div><div class="stat amber"><b>${r.alerted}</b><span>${esc(m.alerted)}</span></div><div class="stat blue"><b>${r.outgoing}</b><span>${esc(m.fromYou)}</span></div></div>
-    ${r.categories.length ? `<section class="section"><h2>${esc(m.kinds)}</h2><div class="card pad" style="display:flex;flex-direction:column;gap:14px">
-      ${r.categories.map((c) => `<div><div style="display:flex;font-size:14px;margin-bottom:6px"><b style="font-weight:600">${esc(m.catsLong[c.key])}</b><span class="muted" style="margin-left:auto">${c.count}</span></div>
-        <div class="meter"><i style="width:${Math.round(c.count / kmax * 100)}%"></i></div></div>`).join("")}</div></section>` : ""}
-    ${r.chats.length ? `<section class="section"><h2>${esc(m.topChats)}</h2><div class="card">${r.chats.map((c, i) => `<div class="row" style="min-height:48px"><span class="muted" style="width:22px;font-weight:700">${i + 1}</span><span class="grow">${esc(c.name)}</span><b>${c.count}</b></div>`).join("")}</div></section>` : ""}
+  return `<div class="screen">${top}
+    <h2>${esc(m.generalKpi)}</h2>
+    <div class="stats">
+      <div class="stat"><span class="ic">${svg("shield", 24)}</span><b>${r.total}</b><span>${esc(m.threats)}</span></div>
+      <div class="stat"><span class="ic">${svg("checkc", 24)}</span><b>${r.deleted}</b><span>${esc(m.autoShort)}</span></div>
+      <div class="stat amber"><span class="ic">${svg("alert", 24)}</span><b>${r.alerted}</b><span>${esc(m.warnShort)}</span></div></div>
+    <section class="card pad">
+      <div class="chart" role="img" aria-label="${esc(r.counts.join(", "))}" style="gap:${r.days === 7 ? 10 : 2}px">
+        <div class="yax"><span>${yTop}</span><span>${yTop * 3 / 4}</span><span>${yTop / 2}</span><span>${yTop / 4}</span><span>0</span></div>${bars}</div>
+      <div class="axis" style="gap:${r.days === 7 ? 10 : 2}px">${labels.map((l) => `<span>${esc(l)}</span>`).join("")}</div></section>
+    ${parts.length ? `<section class="section"><h2>${esc(m.kindsShort)}</h2><div class="card pad" style="display:flex;align-items:center;gap:18px">
+      ${donut(parts)}<ul style="margin:0;padding:0;list-style:none;flex:1;display:flex;flex-direction:column;gap:10px">
+        ${parts.map((p) => `<li style="display:flex;align-items:center;gap:9px;font-size:14px"><span style="width:10px;height:10px;border-radius:50%;background:${p.color}"></span><span class="grow">${esc(p.label)}</span><b>${Math.round(p.value / sum * 100)}%</b></li>`).join("")}</ul></div></section>` : ""}
+    ${r.chats.length ? `<section class="section"><h2>${esc(m.top5)}</h2><div class="card">${r.chats.map((c, i) => `<div class="row" style="min-height:52px"><span class="avatar" style="width:34px;height:34px;font-size:14px;background:${AVATAR[i % AVATAR.length]}">${esc((c.name.replace(/^@/, "")[0] || "?").toUpperCase())}</span><span class="grow">${esc(c.name)}</span><b>${c.count}</b></div>`).join("")}</div></section>` : ""}
     <section class="section"><h2>${esc(m.sources)}</h2><div class="card">
-      <div class="row" style="min-height:48px"><span class="dot" style="color:${ph.ready ? (ph.stale ? "var(--warn)" : "var(--ok)") : "var(--muted)"}"></span><span class="grow" style="font-weight:600;font-size:14px">${esc(m.phishing)}</span>
+      <div class="row" style="min-height:50px"><span class="dot" style="color:${ph.ready ? (ph.stale ? "var(--warn)" : "var(--ok)") : "var(--faint)"}"></span><span class="grow" style="font-weight:600;font-size:14px">${esc(m.phishing)}</span>
         <span class="small" style="color:${ph.ready ? "var(--ok)" : "var(--muted)"}">${esc(ph.ready ? (ph.stale ? m.stale : m.ready) + " · " + ph.domains.toLocaleString("ru-RU") : m.notReady)}</span></div>
-      <div class="row" style="min-height:48px"><span class="dot" style="color:${src.virustotal ? "var(--ok)" : "var(--muted)"}"></span><span class="grow" style="font-weight:600;font-size:14px">${esc(m.vt)}</span>
+      <div class="row" style="min-height:50px"><span class="dot" style="color:${src.virustotal ? "var(--ok)" : "var(--faint)"}"></span><span class="grow" style="font-weight:600;font-size:14px">${esc(m.vt)}</span>
         <span class="small muted">${esc(src.virustotal ? m.vtOn : m.vtOff)}</span></div></div>
-      <p class="small muted" style="margin:0 4px">${esc(m.reportPrivacy)}</p></section></div>`;
+      <p class="small muted" style="margin:0 2px">${esc(m.reportPrivacy)}</p></section></div>`;
 }
 
 function rightRow(ok, title, info) {
-  return `<div class="row"><span class="icon ${ok ? "" : "warn"}" style="width:28px;height:28px;border-radius:50%;${ok ? "background:var(--ok-bg);color:var(--ok)" : ""}">${svg(ok ? "check" : "x", 15, 2.6)}</span>
-    <span class="grow"><span style="display:block;font-size:15px">${esc(title)}</span><span class="info" style="font-size:12px">${esc(info)}</span></span></div>`;
+  return `<div class="row"><span class="muted" style="display:grid">${svg("shield", 20)}</span>
+    <span class="grow"><span style="display:block;font-size:15px">${esc(title)}</span><span class="info" style="font-size:12px">${esc(info)}</span></span>
+    <span style="color:${ok ? "var(--ok)" : "var(--bad)"};display:grid">${svg(ok ? "check" : "x", 20, 2.6)}</span></div>`;
 }
 function renderSettings() {
   const m = t(), st = S.state, set = st.settings;
@@ -564,22 +687,24 @@ function renderSettings() {
         <span class="grow"><span class="title">${esc(g.title)}</span>${g.trusted.length ? `<span class="info" style="font-size:12px">${esc(m.trusted(g.trusted.length))}</span>` : ""}</span></div>
       <div class="seg" role="radiogroup" aria-label="${esc(g.title)}">${["all", "suspicious", "off"].map((k) => `<button role="radio" aria-checked="${g.mode === k}" data-group="${g.chat_id}" data-mode="${k}">${esc(m.modesG[k])}</button>`).join("")}</div>
       <div class="small muted">${esc(m.explain[g.mode])}</div></div>`).join("") : `<div class="pad small muted">${esc(m.noGroups)}</div>`;
-  const addGroup = st.bot_username ? `<a class="row" href="https://t.me/${esc(st.bot_username)}?startgroup=qalqon" data-tg-link="1" style="text-decoration:none;color:var(--accent-text);font-weight:600">${svg("plus", 18, 2.2)}<span class="grow">${esc(m.addGroup)}</span></a>` : "";
+  const addGroup = st.bot_username ? `<div class="pad" style="padding-top:4px"><a class="btn outline" href="https://t.me/${esc(st.bot_username)}?startgroup=qalqon" data-tg-link="1" style="min-height:46px;font-size:15px">${svg("plus", 18, 2.2)}${esc(m.addGroup)}</a></div>` : "";
   const weeklyRow = set.weekly === null
     ? `<div class="row" aria-disabled="true"><span class="grow"><span style="display:block;font-size:15px">${esc(m.weekly[0])}</span><span class="info" style="font-size:12px">${esc(m.weeklyNeedsDb)}</span></span></div>`
     : `<button class="row" role="switch" aria-checked="${set.weekly}" data-setting="weekly"><span class="grow"><span style="display:block;font-size:15px">${esc(m.weekly[0])}</span><span class="info" style="font-size:12px">${esc(m.weekly[1])}</span></span><span class="switch"></span></button>`;
-  return `<div class="screen">${header(m.settingsTitle, "")}
-    <section class="card pad" style="border-radius:20px;display:flex;align-items:center;gap:12px">
-      <span class="avatar" style="width:52px;height:52px;background:var(--grad);font-size:20px">${esc((st.first_name || "Q")[0].toUpperCase())}</span>
-      <div class="grow"><div style="font-size:17px;font-weight:700">${esc(st.first_name || "")}</div><div class="small muted">${esc(m.business)}</div></div>
-      <span class="pill ${st.connected ? "ok" : "bad"}" style="font-size:12px">${esc(st.connected ? m.active2 : m.inactive)}</span></section>
-    <button class="card row" data-go="recovery" style="border:1px solid var(--line);border-radius:18px;min-height:66px">
-      <span class="icon">${svg("key")}</span>
-      <span class="grow"><span class="title">${esc(m.rcEntry[0])}</span><span class="info">${esc(m.rcEntry[1])}</span></span>${svg("chev", 16)}</button>
-    ${st.connected ? `<section class="section"><h2>${esc(m.rights)}</h2><div class="card">
+  return `<div class="screen"><header class="topbar"><span class="grow" style="font-size:22px;font-weight:800">${esc(m.settingsTitle)}</span></header>
+    <section class="card pad" style="display:flex;align-items:center;gap:14px">
+      <span class="avatar" style="width:56px;height:56px;background:linear-gradient(180deg,#2CC27F,#0F6B45);font-size:22px">${esc((st.first_name || "Q")[0].toUpperCase())}</span>
+      <div class="grow"><div style="font-size:18px;font-weight:800">${esc(st.first_name || "")}</div>
+        <div class="small" style="color:${st.connected ? "var(--ok)" : "var(--bad)"};display:flex;align-items:center;gap:5px">${esc(st.connected ? m.connected : m.inactive)}${st.connected ? svg("checkc", 15) : ""}</div></div>
+      <span class="muted" style="display:grid">${svg("chev", 18)}</span></section>
+    ${st.connected ? `<section class="card"><div style="padding:14px 14px 2px"><h2>${esc(m.rights)}</h2></div>
       ${st.rights_checked ? rightRow(st.rights.delete, m.rDelete[0], m.rDelete[1]) + rightRow(st.rights.reply, m.rReply[0], m.rReply[1]) : `<div class="pad small muted">${esc(m.rightsUnknown)}</div>`}
-      ${missing ? `<div class="notice warn" style="border-radius:0">${svg("info", 18)}<span>${esc(m.rightsHow)}</span></div>` : ""}</div></section>` : ""}
-    <section class="section"><h2>${esc(m.groups)}</h2><div class="card">${groups}${addGroup}</div></section>
+      ${missing ? `<button class="row" data-act="howfix" aria-expanded="${!!S.showFix}" style="color:var(--accent-text);min-height:46px">${svg("info", 18)}<span class="grow" style="font-size:14px;font-weight:600">${esc(m.howFix)}</span></button>
+        ${S.showFix ? `<div class="notice warn" style="border-radius:0">${esc(m.rightsHow)}</div>` : ""}` : ""}</section>` : ""}
+    <button class="card row" data-go="recovery" style="min-height:62px">
+      <span class="icon gold">${svg("key")}</span>
+      <span class="grow"><span class="title">${esc(m.rcEntry[0])}</span><span class="info">${esc(m.rcEntry[1])}</span></span>${svg("chev", 18)}</button>
+    <section class="card"><div style="padding:14px 14px 2px"><h2>${esc(m.groups)}</h2></div>${groups}${addGroup}</section>
     <section class="section"><h2>${esc(m.general)}</h2><div class="card">${weeklyRow}
       <div class="row"><span class="grow" style="font-size:15px">${esc(m.lang)}</span>
         <div class="seg" role="radiogroup" aria-label="${esc(m.lang)}" style="flex:none"><button role="radio" aria-checked="${S.lang === "uz"}" data-lang="uz">O‘zbekcha</button><button role="radio" aria-checked="${S.lang === "ru"}" data-lang="ru">Русский</button></div></div></div></section>
@@ -593,26 +718,25 @@ function renderSettings() {
 /* ---------- channel / group recovery ---------- */
 function renderRecovery() {
   const m = t(), rc = S.recovery;
-  const top = `<header style="padding-top:4px;display:flex;flex-direction:column;gap:10px">
-    <button class="btn link" data-go="${S.state && S.state.subscription === "member" && (S.state.connected || skipOnboarding) ? "settings" : "home"}" style="align-self:flex-start;min-height:36px;padding:0;font-size:15px">${svg("back", 18)}${esc(m.rcBack)}</button>
-    <div><h1>${esc(m.rcTitle)}</h1><p class="sub">${esc(m.rcSub)}</p></div></header>`;
+  const top = `<header class="topbar"><button class="iconbtn" data-go="${S.state && S.state.subscription === "member" && (S.state.connected || skipOnboarding) ? "settings" : "home"}" aria-label="${esc(m.rcBack)}">${svg("back", 20)}</button>
+    <span class="ttl" style="text-align:left">${esc(m.rcTitle)}</span></header>
+    <div class="art" style="margin:-6px 0 -10px">${shieldArt(130, "refresh")}</div>`;
   if (!rc) return `<div class="screen">${top}<div class="skeleton"></div></div>`;
   if (!rc.available) return `<div class="screen">${top}<div class="empty">${esc(m.rcNoDb)}</div></div>`;
-  const chats = rc.chats.map((c) => `<div class="card pad" style="display:flex;flex-direction:column;gap:12px">
-      <div style="display:flex;align-items:center;gap:12px"><span class="icon ${c.enabled ? "" : "off"}">${svg(c.chat < -1000000000000 ? "users" : "msg")}</span>
-        <span class="grow"><span class="title">${esc(c.title)}</span><span class="info" style="font-size:12px">${esc(c.backup ? m.rcHasBackup : m.rcNoBackup)}</span></span>
-        <span class="pill ${c.enabled ? "ok" : "bad"}" style="font-size:12px">${esc(c.enabled ? m.rcActive : m.rcCancelled)}</span></div>
-      ${c.enabled ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        <button class="btn" data-act="rc-restore-open" data-chat-id="${c.chat}" style="min-height:44px;font-size:15px">${esc(m.rcRestore)}</button>
-        <button class="btn ghost" data-act="rc-backup-open" data-chat-id="${c.chat}" data-has="${c.backup ? 1 : 0}" style="min-height:44px;font-size:15px">${svg("key", 18)}${esc(m.rcBackup)}</button></div>` : ""}
+  const chats = rc.chats.map((c, i) => `<div class="row" style="flex-wrap:wrap;row-gap:10px">
+      <span class="avatar" style="width:42px;height:42px;background:${c.enabled ? AVATAR[i % AVATAR.length] : "#5B1F1C"}">${c.enabled ? esc((c.title[0] || "?").toUpperCase()) : svg("x", 18, 3)}</span>
+      <span class="grow"><span class="title">${esc(c.title)}</span>
+        <span class="info" style="font-size:12px;color:${c.enabled ? (c.backup ? "var(--ok)" : "var(--gold)") : "var(--bad)"}">${esc(c.enabled ? (c.backup ? m.rcBackupYes : m.rcBackupNo) : m.rcCancelled)}</span></span>
+      ${c.enabled ? `<span style="display:flex;gap:6px"><button class="btn ghost small" data-act="rc-restore-open" data-chat-id="${c.chat}">${esc(m.rcRestore)}</button>
+        <button class="btn ghost small" data-act="rc-backup-open" data-chat-id="${c.chat}" data-has="${c.backup ? 1 : 0}" aria-label="${esc(m.rcBackup)}">${svg("key", 16)}</button></span>` : ""}
     </div>`).join("");
   return `<div class="screen">${top}
     <ol class="steps card">${m.rcHow.map((x, i) => `<li><span class="num ${i === 0 ? "now" : ""}">${i + 1}</span><span class="grow small" style="line-height:1.45">${esc(x)}</span></li>`).join("")}</ol>
-    <section class="section"><h2>${esc(m.rcMine)}</h2>${chats || `<div class="empty">${esc(m.rcNone)}</div>`}
-      <button class="btn" data-act="rc-connect-open">${svg("plus", 20, 2.2)}${esc(m.rcConnect)}</button></section>
+    <section class="section"><h2>${esc(m.rcConnected)}</h2>${chats ? `<div class="card">${chats}</div>` : `<div class="empty">${esc(m.rcNone)}</div>`}
+      <button class="btn gold" data-act="rc-connect-open">${svg("plus", 20, 2.4)}${esc(m.rcConnect)}</button></section>
     <section class="section"><h2>${esc(m.rcOther[0])}</h2>
       <button class="card row" data-act="rc-use-open" style="border:1px solid var(--line);border-radius:18px;min-height:66px">
-        <span class="icon violet">${svg("key")}</span><span class="grow"><span class="title">${esc(m.rcUseKey)}</span><span class="info">${esc(m.rcOther[1])}</span></span>${svg("chev", 16)}</button></section>
+        <span class="icon gold">${svg("key")}</span><span class="grow"><span class="title">${esc(m.rcUseKey)}</span><span class="info">${esc(m.rcOther[1])}</span></span>${svg("chev", 16)}</button></section>
     <p class="small muted" style="margin:0 4px;display:flex;gap:8px">${svg("info", 16)}<span>${esc(m.rcWarning)}</span></p></div>`;
 }
 
@@ -634,7 +758,7 @@ const sheetTitle = (title, icon, cls = "") => `${icon ? `<span class="icon ${cls
 
 function secretSheet(title, text, value) {
   const m = t();
-  openSheet(`${sheetTitle(title, "lock", "violet")}
+  openSheet(`${sheetTitle(title, "lock", "gold")}
     <p class="center muted" style="margin:0;line-height:1.45">${esc(text)}</p>
     <div class="secret" id="secret-value">${esc(value)}</div>
     <button class="btn" data-act="copy">${svg("copy", 18)}${esc(m.rcCopy)}</button>
@@ -647,8 +771,10 @@ function resultSheet(result) {
       <a class="btn" href="${esc(result.invite)}" data-tg-link="1">${esc(m.rcJoin)}</a>
       <button class="btn ghost" data-act="sheet-close">${esc(m.cancel)}</button>`);
   } else {
-    openSheet(`${sheetTitle(result.status === "owner" ? m.rcOwner : m.rcPromoted, "check", "green")}
-      <button class="btn" data-act="sheet-close">OK</button>`);
+    openSheet(`<div class="art">${successArt()}</div>
+      <h2 style="margin:-8px 0 0;text-align:center;font-size:24px;font-weight:800">${esc(result.status === "owner" ? m.rcOwner : m.rcPromoted + "!")}</h2>
+      ${result.status === "owner" ? "" : `<p class="center muted" style="margin:0;line-height:1.5">${esc(m.successText)}</p>`}
+      <button class="btn" data-act="sheet-close">${esc(m.okDone)}</button>`);
   }
 }
 async function recoveryCall(button, body) {
@@ -737,28 +863,28 @@ async function recoveryAction(act, el) {
 }
 
 function renderOnboarding() {
-  const m = t(), st = S.state;
+  const m = t();
   const status = ["done", "now", "todo"];
-  return `<div class="screen" style="gap:22px;padding-top:16px">
-    <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px">
-      <span style="width:88px;height:88px;border-radius:28px;background:var(--grad);color:#fff;display:grid;place-items:center;box-shadow:0 12px 28px rgba(37,99,235,.3)">${svg("shield", 46, 1.8)}</span>
-      <h1>${esc(m.welcome)}</h1><p class="muted" style="margin:0;max-width:320px;line-height:1.5">${esc(m.welcomeSub)}</p></div>
+  return `<div class="screen" style="gap:18px;padding-top:6px">
+    <div class="art">${shieldArt(200)}</div>
+    <h1 class="center" style="font-size:27px;line-height:1.2;color:#8EF3C6;margin-top:-6px">${esc(m.onbTitle)}</h1>
+    <p class="center muted" style="margin:-6px 0 0;line-height:1.5">${esc(m.onbSub)}</p>
     <ol class="steps card">${m.steps.map(([title, text], i) => `<li><span class="num ${status[i]}">${status[i] === "done" ? svg("check", 16, 2.8) : i + 1}</span>
       <span class="grow"><span class="title">${esc(title)}</span><span class="info" style="line-height:1.45">${esc(text)}</span></span></li>`).join("")}</ol>
     <div class="notice info">${svg("info", 18)}<span>${esc(m.premium)}</span></div>
     <button class="btn" data-act="recheck">${esc(m.recheck)}</button>
-    <button class="btn link" data-act="skip-onboarding">${esc(m.groupOnly)}</button>
+    <button class="btn link" data-act="skip-onboarding" style="text-decoration:underline">${esc(m.later)}</button>
     <button class="btn link" data-go="recovery">${svg("key", 18)}${esc(m.rcEntry[0])}</button></div>`;
 }
 
 function renderSubscribe() {
   const m = t(), st = S.state;
   return `<div class="screen" style="gap:20px;padding-top:40px;text-align:center;align-items:center">
-    <span style="width:88px;height:88px;border-radius:28px;background:var(--grad);color:#fff;display:grid;place-items:center;box-shadow:0 12px 28px rgba(37,99,235,.3)">${svg("shield", 46, 1.8)}</span>
-    <h1>${esc(m.subTitle)}</h1>
+    <div class="art">${crownArt()}</div>
+    <h1>${esc(m.subTitle2)}</h1>
     <p class="muted" style="margin:0;max-width:320px;line-height:1.5">${esc(st.subscription === "unavailable" ? m.subUnavailable : m.subText)}</p>
-    <a class="btn" href="${esc(st.channel)}" data-tg-link="1" style="width:100%">${esc(m.subscribe)}</a>
-    <button class="btn ghost" data-act="recheck" style="width:100%">${esc(m.subCheck)}</button>
+    <a class="btn gold" href="${esc(st.channel)}" data-tg-link="1" style="width:100%">${esc(m.subscribe)}</a>
+    <button class="btn outline" data-act="recheck" style="width:100%">${esc(m.subCheck)}</button>
     <button class="btn link" data-go="recovery" style="width:100%">${svg("key", 18)}${esc(m.rcEntry[0])}</button></div>`;
 }
 
@@ -773,7 +899,7 @@ function renderError(e) {
 let skipOnboarding = false;
 function renderNav() {
   const nav = $("nav"), m = t();
-  const tabs = [["home", "home"], ["check", "search"], ["history", "clock"], ["report", "chart"], ["settings", "sliders"]];
+  const tabs = [["home", "home"], ["check", "search"], ["history", "clock"], ["report", "chart"], ["settings", "gear"]];
   nav.innerHTML = tabs.map(([id, icon], i) => `<button data-tab="${id}" ${(S.tab === "recovery" ? "settings" : S.tab) === id ? 'aria-current="page"' : ""}>${svg(icon, 22)}${esc(m.nav[i])}</button>`).join("");
 }
 function render() {
@@ -901,9 +1027,11 @@ document.addEventListener("click", async (ev) => {
       if (!S.scanText.trim()) { $("scan").focus(); return; }
       S.busy = true; render();
       try { S.scanResult = await api("scan", "POST", { text: S.scanText }); haptic("ok"); } catch (e) { toast(errorText(e)); }
-      S.busy = false; render(); return;
+      S.busy = false; render(); window.scrollTo(0, 0); return;
     }
     case "scan-clear": S.scanText = ""; S.scanResult = null; render(); $("scan").focus(); return;
+    case "scan-back": S.scanResult = null; render(); window.scrollTo(0, 0); return;
+    case "howfix": S.showFix = !S.showFix; render(); return;
     case "paste": {
       try { const text = await navigator.clipboard.readText(); if (text) { S.scanText = text.slice(0, 4096); render(); } }
       catch (e) { $("scan").focus(); }
