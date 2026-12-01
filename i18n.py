@@ -67,6 +67,17 @@ TEXT = {
                   "ru": "Есть ссылка. Другие признаки угрозы не найдены; это не гарантия безопасности."},
     "advice": {"uz": "Noma’lum APK’ni o‘rnatmang, havolada Telegram kodi yoki parolni kiritmang.",
                "ru": "Не устанавливайте неизвестные APK и не вводите код Telegram или пароль по ссылке."},
+    "trust_invite": {
+        "uz": "🛡 <b>Qalqon: ishonchli kontakt taklifi</b>\n\nBir foydalanuvchi sizni o‘zining ishonchli kontakti qilib tanladi. Agar roziylik bersangiz, uning Telegram akkauntiga xavf tahdidi (himoya to‘satdan o‘chishi yoki akkauntidan xavfli xabarlar ketishi) bo‘lsa, sizga xabar beramiz. Sizning ma’lumotlaringiz ko‘rsatilmaydi.",
+        "ru": "🛡 <b>Qalqon: запрос доверенного контакта</b>\n\nОдин пользователь указал вас своим доверенным контактом. Если согласитесь, мы сообщим вам при угрозе его аккаунту (защита внезапно отключилась или с аккаунта идут опасные сообщения). Ваши данные не раскрываются.",
+    },
+    "trust_accept": {"uz": "Roziman", "ru": "Согласен"},
+    "trust_decline": {"uz": "Rad etish", "ru": "Отклонить"},
+    "trust_self": {"uz": "O‘zingizni ishonchli kontakt qila olmaysiz.", "ru": "Нельзя указать самого себя."},
+    "trust_not_started": {
+        "uz": "Bu odam avval Qalqon botini ishga tushirishi kerak (@Qalqonn_bot ni ochib /start bossin), shundan keyin qayta urinib ko‘ring.",
+        "ru": "Этот человек должен сначала запустить бота Qalqon (@Qalqonn_bot, нажать /start), затем попробуйте снова.",
+    },
     "why": {"uz": "Nega ogohlantirdi?", "ru": "Почему предупреждение?"},
     "tips": {"uz": "Xavfsizlik maslahati", "ru": "Совет по безопасности"},
 }

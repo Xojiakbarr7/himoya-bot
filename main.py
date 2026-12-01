@@ -12,6 +12,7 @@ import alerts
 import channel_recovery
 import weekly_report
 import group_rules
+import safety
 import i18n
 import recovery_announcement
 import webapp
@@ -109,6 +110,7 @@ def app_keyboard(lang: str) -> dict[str, Any] | None:
 ALLOWED_UPDATES = [
     "message", "business_connection", "business_message", "chat_join_request", "my_chat_member",
     "edited_business_message", "edited_message", "callback_query", "deleted_business_messages",
+    "chat_member",
 ]
 
 logging.basicConfig(
@@ -148,6 +150,10 @@ APK_SCAN_SEMAPHORE = asyncio.Semaphore(1)
 DELETED_HISTORY = TemporaryMessageHistory()
 GROUP_RULES: group_rules.GroupRules | None = None
 LANGUAGES = i18n.Languages()
+SAFETY: safety.Safety | None = None
+GUARDIAN_LIMITER = InteractionLimiter(capacity=2, period=3600)
+IMPERSONATION_LIMITER = InteractionLimiter(capacity=5, period=3600)
+GROUP_ADMIN_CACHE: dict[int, tuple[float, list[dict[str, Any]]]] = {}
 
 
 def user_lang(user_id: Any) -> str:
@@ -1693,6 +1699,85 @@ async def moderate_group_message(session: aiohttp.ClientSession, message: dict[s
         log.warning("Guruhga moderatsiya xabarini yubora olmadim (chat=%s): %s", chat_id, exc)
 
 
+GUARDIAN_TEXT = {
+    "disconnected": {
+        "uz": "⚠️ <b>Qalqon ogohlantirishi</b>\n\n{name} sizni ishonchli kontakt qilib tanlagan edi.\nUning akkauntidan Qalqon himoyasi uzildi. Agar bu o‘zi bo‘lmasa, akkaunti buzilgan bo‘lishi mumkin — u bilan boshqa yo‘l bilan bog‘laning.",
+        "ru": "⚠️ <b>Предупреждение Qalqon</b>\n\n{name} указал(а) вас доверенным контактом.\nЗащита Qalqon на его аккаунте отключилась. Если это сделал не он — аккаунт могли взломать. Свяжитесь с ним другим способом.",
+    },
+    "outgoing": {
+        "uz": "⚠️ <b>Qalqon ogohlantirishi</b>\n\n{name} akkauntidan shubhali havola yoki APK yuborilyapti. Akkaunti buzilgan bo‘lishi mumkin. Unga darhol bildiring va undan kelgan havolalarga ishonmang.",
+        "ru": "⚠️ <b>Предупреждение Qalqon</b>\n\nС аккаунта {name} рассылаются подозрительные ссылки или APK. Возможно, аккаунт взломан. Сообщите ему и не доверяйте ссылкам от него.",
+    },
+}
+
+
+async def notify_guardians(session: aiohttp.ClientSession, owner_user_id: int, owner_name: str, kind: str) -> None:
+    """Alert the owner's confirmed trusted contact (not the owner: a hijacker deletes their copy)."""
+    if SAFETY is None or not GUARDIAN_LIMITER.allow((kind, owner_user_id)):
+        return
+    name = html.escape((owner_name or "Qalqon foydalanuvchisi")[:64])
+    for contact in SAFETY.active_guardians(owner_user_id):
+        if contact == owner_user_id:
+            continue
+        text = GUARDIAN_TEXT[kind][user_lang(contact)].format(name=name)
+        try:
+            await api(session, "sendMessage", {"chat_id": contact, "text": text, "parse_mode": "HTML",
+                                               "disable_web_page_preview": True})
+        except TelegramAPIError as exc:
+            if isinstance(exc, TelegramTemporaryError):
+                raise
+            log.warning("Ishonchli kontaktga ogohlantirish yuborilmadi: %s", exc)
+
+
+async def group_admins(session: aiohttp.ClientSession, chat_id: int) -> list[dict[str, Any]]:
+    cached = GROUP_ADMIN_CACHE.get(chat_id)
+    if cached and cached[0] > time.monotonic():
+        return cached[1]
+    admins = await api(session, "getChatAdministrators", {"chat_id": chat_id})
+    users = [a["user"] for a in admins if isinstance(a, dict) and isinstance(a.get("user"), dict) and not a["user"].get("is_bot")]
+    if len(GROUP_ADMIN_CACHE) > 2000:
+        GROUP_ADMIN_CACHE.clear()
+    GROUP_ADMIN_CACHE[chat_id] = (time.monotonic() + 300, users)
+    return users
+
+
+async def check_member_impersonation(session: aiohttp.ClientSession, event: dict[str, Any]) -> None:
+    """Warn a group when a joining member copies an admin's visible name."""
+    chat = event.get("chat") or {}
+    chat_id = chat.get("id")
+    if chat.get("type") not in {"group", "supergroup"} or not isinstance(chat_id, int):
+        return
+    old_status = (event.get("old_chat_member") or {}).get("status")
+    new = event.get("new_chat_member") or {}
+    member = new.get("user") or {}
+    if new.get("status") not in {"member", "restricted"} or old_status not in {None, "", "left", "kicked"}:
+        return
+    if not isinstance(member.get("id"), int) or member.get("is_bot"):
+        return
+    try:
+        admins = await group_admins(session, chat_id)
+        impersonated = safety.impersonation_match(member, admins)
+    except TelegramAPIError as exc:
+        if isinstance(exc, TelegramTemporaryError):
+            raise
+        return
+    if not impersonated or not IMPERSONATION_LIMITER.allow(("impersonation", chat_id)):
+        return
+    joined = ("@" + member["username"]) if member.get("username") else " ".join(p for p in (member.get("first_name"), member.get("last_name")) if p)
+    notice = (
+        "🛡 <b>Ehtiyot bo‘ling: o‘xshatilgan profil</b>\n\n"
+        f"Yangi a’zo {html.escape(joined or 'Guruh a’zosi')} admin {html.escape(impersonated)} nomiga o‘xshatib olgan. "
+        "Administratorlar shaxsiy xabarda pul yoki kod so‘ramaydi. Tekshirmasdan ishonmang."
+    )
+    try:
+        await api(session, "sendMessage", {"chat_id": chat_id, "text": notice, "parse_mode": "HTML", "disable_web_page_preview": True})
+        log.info("Guruhda o‘xshatilgan profil haqida ogohlantirildi")
+    except TelegramAPIError as exc:
+        if isinstance(exc, TelegramTemporaryError):
+            raise
+        log.warning("O‘xshatilgan profil ogohlantirishi yuborilmadi: %s", exc)
+
+
 async def warn_recipient_about_suspicious_outgoing(
     session: aiohttp.ClientSession, owner_chat_id: int, message: dict[str, Any], connection_id: str,
     result: dict[str, Any],
@@ -1805,6 +1890,9 @@ async def process_update(session: aiohttp.ClientSession, store: Store, update: d
             GROUP_RULES.forget_group(group["id"])
         else:
             GROUP_RULES.remember_group(group["id"], str(group.get("title") or ""))
+    if "chat_member" in update:
+        await check_member_impersonation(session, update["chat_member"])
+        return
     backend = DELETED_HISTORY if isinstance(DELETED_HISTORY, PostgresMessageHistory) else None
     if await channel_recovery.handle(update, lambda method, payload: api(session, method, payload),
                                      backend._execute if backend else None):
@@ -1853,6 +1941,9 @@ async def process_update(session: aiohttp.ClientSession, store: Store, update: d
             DELETED_HISTORY.record_bot_user(business_user_id, business=bool(info.get("is_enabled")))
         if not info.get("is_enabled"):
             DELETED_HISTORY.clear(int((info.get("user") or {}).get("id", 0)))
+            if business_user_id:
+                owner_name = " ".join(p for p in ((info.get("user") or {}).get("first_name"), (info.get("user") or {}).get("last_name")) if p)
+                await notify_guardians(session, business_user_id, owner_name, "disconnected")
         log.info("Business ulanish holati yangilandi")
         return
 
@@ -1889,6 +1980,32 @@ async def process_update(session: aiohttp.ClientSession, store: Store, update: d
         if data == "menu:open":
             await api(session, "answerCallbackQuery", {"callback_query_id": query["id"]})
             await api(session, "sendMessage", menu_payload(int(query["from"]["id"])))
+            return
+        if data.startswith(("trust:accept:", "trust:decline:")) and SAFETY is not None:
+            contact = int(query["from"]["id"])
+            try:
+                owner = int(data.rsplit(":", 1)[1])
+            except ValueError:
+                owner = 0
+            accept = data.startswith("trust:accept:")
+            await api(session, "answerCallbackQuery", {"callback_query_id": query["id"]})
+            if accept and SAFETY.activate_trusted(owner, contact):
+                await send_text(session, contact, "✅ Siz ishonchli kontakt bo‘ldingiz. Akkauntga xavf tahdidi bo‘lsa, sizga xabar beramiz.")
+                try:
+                    await api(session, "sendMessage", {"chat_id": owner, "text": "✅ Ishonchli kontakt tasdiqladi. Endi akkauntingizga xavf bo‘lsa, unga xabar boradi."})
+                except TelegramAPIError as exc:
+                    if isinstance(exc, TelegramTemporaryError):
+                        raise
+            else:
+                entry = SAFETY.trusted(owner)
+                if entry and entry["contact"] == contact and entry["status"] != safety.TRUST_ACTIVE:
+                    SAFETY.clear_trusted(owner)
+                    try:
+                        await api(session, "sendMessage", {"chat_id": owner, "text": "Ishonchli kontakt taklifni rad etdi. Boshqa kontakt tanlashingiz mumkin."})
+                    except TelegramAPIError as exc:
+                        if isinstance(exc, TelegramTemporaryError):
+                            raise
+                await send_text(session, contact, "Bekor qilindi.")
             return
         if data.startswith("apk:scan:"):
             await handle_apk_callback(session, query)
@@ -2025,6 +2142,9 @@ async def process_update(session: aiohttp.ClientSession, store: Store, update: d
                 security_chat_label(message), security_event_category(message, result),
                 "outgoing_warning", int(result.get("score", 0)),
             )
+            sender = message.get("from") or {}
+            owner_name = " ".join(p for p in (sender.get("first_name"), sender.get("last_name")) if p)
+            await notify_guardians(session, owner_user_id, owner_name, "outgoing")
         return
 
     if store.auto_delete_enabled(owner_user_id):
@@ -2617,6 +2737,74 @@ class MiniAppBackend:
         GROUP_RULES.save(chat_id, mode, domains)
         return True
 
+    # security checkup -----------------------------------------------------
+    async def checkup(self, owner: int) -> dict[str, Any]:
+        connection = await self.connection(owner)
+        rights = connection["rights"]
+        recovery = await self.recovery_list(owner)
+        has_backup = any(c["enabled"] and c["backup"] for c in recovery["chats"])
+        self_items = SAFETY.checkup(owner) if SAFETY else {k: False for k in safety.CHECKUP_SELF}
+        items = [
+            {"key": "connected", "kind": "auto", "done": connection["connected"]},
+            {"key": "delete", "kind": "auto", "done": bool(rights.get("delete"))},
+            {"key": "reply", "kind": "auto", "done": bool(rights.get("reply"))},
+            {"key": "backup", "kind": "auto", "done": has_backup},
+            {"key": "twofa", "kind": "self", "done": self_items["twofa"]},
+            {"key": "email", "kind": "self", "done": self_items["email"]},
+            {"key": "sessions", "kind": "self", "done": self_items["sessions"]},
+        ]
+        done = sum(1 for it in items if it["done"])
+        return {"items": items, "score": round(done / len(items) * 100), "done": done, "total": len(items)}
+
+    async def set_checkup(self, owner: int, item: str, done: bool) -> dict[str, Any]:
+        if SAFETY is None or item not in safety.CHECKUP_SELF:
+            raise ValueError("checkup")
+        SAFETY.set_checkup(owner, item, done)
+        return await self.checkup(owner)
+
+    # trusted contact ------------------------------------------------------
+    async def trusted(self, owner: int) -> dict[str, Any]:
+        entry = SAFETY.trusted(owner) if SAFETY else None
+        if not entry:
+            return {"has": False}
+        name = ""
+        try:
+            info = await api(self.session, "getChat", {"chat_id": entry["contact"]})
+            name = " ".join(p for p in (info.get("first_name"), info.get("last_name")) if p) or ("@" + info["username"] if info.get("username") else "")
+        except TelegramAPIError as exc:
+            if isinstance(exc, TelegramTemporaryError):
+                raise
+        return {"has": True, "contact": entry["contact"], "status": entry["status"], "name": name or str(entry["contact"])}
+
+    async def set_trusted(self, owner: int, contact: int) -> dict[str, Any]:
+        if SAFETY is None:
+            raise webapp.NotConnected("database")
+        if contact == owner or contact <= 0:
+            raise webapp.UserError(i18n.t("trust_self", user_lang(owner)))
+        lang = user_lang(owner)
+        invite = {
+            "chat_id": contact,
+            "text": i18n.t("trust_invite", lang),
+            "parse_mode": "HTML",
+            "reply_markup": {"inline_keyboard": [[
+                {"text": "✅ " + i18n.t("trust_accept", lang), "callback_data": f"trust:accept:{owner}"},
+                {"text": "✖️ " + i18n.t("trust_decline", lang), "callback_data": f"trust:decline:{owner}"},
+            ]]},
+        }
+        try:
+            await api(self.session, "sendMessage", invite)
+        except TelegramAPIError as exc:
+            if isinstance(exc, TelegramTemporaryError):
+                raise
+            raise webapp.UserError(i18n.t("trust_not_started", lang)) from None
+        SAFETY.set_trusted(owner, contact, safety.TRUST_PENDING)
+        return await self.trusted(owner)
+
+    async def clear_trusted(self, owner: int) -> dict[str, Any]:
+        if SAFETY is not None:
+            SAFETY.clear_trusted(owner)
+        return {"has": False}
+
 
 def create_webhook_app(
     session: aiohttp.ClientSession, store: Store, secret: str,
@@ -2762,7 +2950,7 @@ async def run_webhook(session: aiohttp.ClientSession, store: Store) -> None:
 
 
 async def run() -> None:
-    global DELETED_HISTORY, GROUP_RULES, LANGUAGES
+    global DELETED_HISTORY, GROUP_RULES, LANGUAGES, SAFETY
     history_url = os.environ.get("HISTORY_DATABASE_URL", "").strip()
     if history_url:
         try:
@@ -2792,6 +2980,11 @@ async def run() -> None:
     except TelegramTemporaryError:
         GROUP_RULES = group_rules.GroupRules(store.db)
         log.error("Group rules: PostgreSQL unavailable; local copy only until restart")
+    try:
+        SAFETY = safety.Safety(store.db, durable)
+    except TelegramTemporaryError:
+        SAFETY = safety.Safety(store.db)
+        log.error("Safety features: PostgreSQL unavailable; local copy only until restart")
     timeout = aiohttp.ClientTimeout(total=40, connect=15)
     connector = aiohttp.TCPConnector(limit=10, ttl_dns_cache=300)
     async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
