@@ -249,6 +249,8 @@ def register(app: web.Application, backend: Any, bot_token: str, page: Path) -> 
             return await backend.recovery_use_backup(owner, short_text(body.get("key"), 128))
         if action == "picker":
             return await backend.recovery_picker(owner)
+        if action == "pdf":
+            return await backend.recovery_pdf(owner, body.get("kind"), short_text(body.get("title", "Qalqon"), 80), short_text(body.get("secret"), 128))
         raise ValueError("action")
 
     app.router.add_get(PAGE_PATH, serve_page)

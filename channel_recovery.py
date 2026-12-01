@@ -28,7 +28,7 @@ _SECRET_CLEANUP_TASKS: set = set()
 log_ = logging.getLogger(__name__)
 
 
-async def send_secret(api, chat_id, text, keyboard=None, ttl=None):
+async def send_secret(api, chat_id, text, keyboard=None, ttl=None, pdf=None):
     """Send a recovery secret and remove it from the chat after SECRET_MESSAGE_TTL seconds.
 
     A stolen Telegram account must not be able to scroll back and read a backup key.
@@ -42,6 +42,11 @@ async def send_secret(api, chat_id, text, keyboard=None, ttl=None):
         payload["reply_markup"] = {"inline_keyboard": keyboard}
     sent = await api("sendMessage", payload)
     message_id = sent.get("message_id") if isinstance(sent, dict) else None
+    if pdf:
+        try:
+            await api("__pdf__", {"chat_id": chat_id, **pdf})
+        except (RuntimeError, OSError, KeyError):
+            log_.warning("Recovery secret PDF could not be sent")
     if not message_id:
         return
 
@@ -336,7 +341,10 @@ async def handle_core(update, api, db):
                 if mode not in {"basic", "full"}:
                     return True
                 result = await connect(api, db, owner, int(chat), mode)
-                await send_secret(api, owner, code_message(result))
+                await send_secret(api, owner, code_message(result), pdf={
+                    "filename": "qalqon-code.pdf", "title": "Qalqon tiklash kodi", "secret": result["code"],
+                    "info": [f"Kanal/guruh ID: {result['chat']}", "Bu kod faqat shu akkaunt uchun. Hech kimga bermang.",
+                             "Faylni Telegram'dan tashqarida xavfsiz saqlang."]})
                 db([("DELETE FROM qalqon_recovery_dialog WHERE owner=%s", (owner,))])
                 await tell(owner, "✅ Kanal yoki guruh ulandi. Boshqa akkauntdan qaytish uchun hozir zaxira kalit yarating.", [[{"text": "🔐 Zaxira kalit yaratish", "callback_data": f"backup:create:{result['chat']}"}], [{"text": "Kanallarim va guruhlarim", "callback_data": "recovery:list"}]])
                 return True
@@ -424,7 +432,10 @@ async def handle_backup(update, api, db):
                 await send(actor,"✅ Zaxira kalit bekor qilindi.")
                 return True
             key = await create_backup(api, db, actor, chat)
-            await send_secret(api, actor, backup_message(key))
+            await send_secret(api, actor, backup_message(key), pdf={
+                "filename": "qalqon-key.pdf", "title": "Qalqon zaxira kaliti", "secret": key,
+                "info": ["Bu kalit bilan boshqa akkauntdan admin bo'lish mumkin. Hech kimga bermang.",
+                         "Faylni Telegram'dan tashqarida xavfsiz saqlang."]})
             return True
         if receiving:
             key = (message.get("text") or "").strip()

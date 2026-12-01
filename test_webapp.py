@@ -328,6 +328,31 @@ class RecoveryBackendTests(unittest.IsolatedAsyncioTestCase):
         result = await self.backend.recovery_use_backup(20, key)
         self.assertEqual(result, {"status": "invite", "invite": "https://t.me/+invite"})
 
+    async def test_recovery_pdf_sends_a_document(self):
+        import main as m
+        with patch.object(m, "send_secret_document", AsyncMock()) as doc:
+            await self.backend.recovery_pdf(self.owner, "key", "Test kanal", "QALQON_" + "Ab3" * 12)
+            self.assertEqual(doc.await_args.args[4], "QALQON_" + "Ab3" * 12)      # secret
+            self.assertEqual(doc.await_args.args[3], m.i18n.t("pdf_key_title", "uz"))  # title
+        for kind, secret in (("bad", "QALQON_abcdefgh"), ("key", "has spaces!!")):
+            with self.assertRaises(ValueError):
+                await self.backend.recovery_pdf(self.owner, kind, "t", secret)
+
+    async def test_bot_chat_connect_also_sends_a_pdf(self):
+        import channel_recovery as rec
+        sent = []
+
+        async def call(method, payload):
+            sent.append((method, payload))
+            return await self.telegram(method, payload) if method != "__pdf__" else {}
+
+        update = {"callback_query": {"id": "q", "data": f"recover:basic:{self.chat}", "from": {"id": self.owner},
+                                     "message": {"chat": {"id": self.owner}}}}
+        self.assertTrue(await rec.handle_core(update, call, main.DELETED_HISTORY._execute))
+        pdf = next(p for m, p in sent if m == "__pdf__")
+        self.assertEqual(pdf["title"], "Qalqon tiklash kodi")
+        self.assertTrue(pdf["secret"])
+
     async def test_telegram_refusal_becomes_a_readable_error(self):
         main.api.side_effect = main.TelegramAPIError("chat not found")
         with self.assertRaisesRegex(webapp.UserError, "Telegram"):
