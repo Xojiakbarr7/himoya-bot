@@ -154,6 +154,7 @@ SAFETY: safety.Safety | None = None
 GUARDIAN_LIMITER = InteractionLimiter(capacity=2, period=3600)
 IMPERSONATION_LIMITER = InteractionLimiter(capacity=5, period=3600)
 GROUP_ADMIN_CACHE: dict[int, tuple[float, list[dict[str, Any]]]] = {}
+TRUST_REQUEST_ID = 7401  # KeyboardButtonRequestUsers id for picking a trusted contact
 
 
 def user_lang(user_id: Any) -> str:
@@ -1906,9 +1907,16 @@ async def process_update(session: aiohttp.ClientSession, store: Store, update: d
         if chat_type in {"group", "supergroup"}:
             await moderate_group_message(session, message)
             return
+        if chat_type == "private" and message.get("users_shared"):
+            if await handle_shared_trusted_contact(session, message):
+                return
         if chat_type == "private" and await accept_video_guide(session, store, message):
             return
         text = str(message.get("text") or "")
+        if chat_type == "private" and text.startswith("✖️ ") and text[2:].strip() in {"Bekor qilish", "Отмена"}:
+            await api(session, "sendMessage", {"chat_id": int(message["chat"]["id"]), "text": "✖️", "reply_markup": {"remove_keyboard": True}})
+            await api(session, "sendMessage", menu_payload(int(message["chat"]["id"])))
+            return
         sender = message.get("from") or {}
         if chat_type == "private" and sender.get("id"):
             DELETED_HISTORY.record_bot_user(int(sender["id"]), started=text.split(maxsplit=1)[0].split("@", 1)[0] == "/start")
@@ -2779,31 +2787,78 @@ class MiniAppBackend:
     async def set_trusted(self, owner: int, contact: int) -> dict[str, Any]:
         if SAFETY is None:
             raise webapp.NotConnected("database")
-        if contact == owner or contact <= 0:
+        error = await send_trust_invite(self.session, owner, contact)
+        if error == "database":
+            raise webapp.NotConnected("database")
+        if error == "self":
             raise webapp.UserError(i18n.t("trust_self", user_lang(owner)))
-        lang = user_lang(owner)
-        invite = {
-            "chat_id": contact,
-            "text": i18n.t("trust_invite", lang),
-            "parse_mode": "HTML",
-            "reply_markup": {"inline_keyboard": [[
-                {"text": "✅ " + i18n.t("trust_accept", lang), "callback_data": f"trust:accept:{owner}"},
-                {"text": "✖️ " + i18n.t("trust_decline", lang), "callback_data": f"trust:decline:{owner}"},
-            ]]},
-        }
-        try:
-            await api(self.session, "sendMessage", invite)
-        except TelegramAPIError as exc:
-            if isinstance(exc, TelegramTemporaryError):
-                raise
-            raise webapp.UserError(i18n.t("trust_not_started", lang)) from None
-        SAFETY.set_trusted(owner, contact, safety.TRUST_PENDING)
+        if error == "not_started":
+            raise webapp.UserError(i18n.t("trust_not_started", user_lang(owner)))
         return await self.trusted(owner)
+
+    async def trusted_picker(self, owner: int) -> dict[str, Any]:
+        """Open Telegram's native contact chooser in the bot chat (no manual ID needed)."""
+        lang = user_lang(owner)
+        await api(self.session, "sendMessage", {
+            "chat_id": owner, "text": i18n.t("trust_pick_text", lang),
+            "reply_markup": {"keyboard": [[{
+                "text": "👥 " + i18n.t("trust_pick_button", lang),
+                "request_users": {"request_id": TRUST_REQUEST_ID, "user_is_bot": False, "max_quantity": 1,
+                                  "request_name": True, "request_username": True},
+            }], ["✖️ " + i18n.t("cancel_kb", lang)]], "resize_keyboard": True, "one_time_keyboard": True},
+        })
+        return {"ok": True}
 
     async def clear_trusted(self, owner: int) -> dict[str, Any]:
         if SAFETY is not None:
             SAFETY.clear_trusted(owner)
         return {"has": False}
+
+
+async def send_trust_invite(session: aiohttp.ClientSession, owner: int, contact: int) -> str | None:
+    """Store a pending trusted contact and ask them to confirm. Returns an error key or None."""
+    if SAFETY is None:
+        return "database"
+    if contact == owner or contact <= 0:
+        return "self"
+    lang = user_lang(owner)
+    try:
+        await api(session, "sendMessage", {
+            "chat_id": contact, "text": i18n.t("trust_invite", lang), "parse_mode": "HTML",
+            "reply_markup": {"inline_keyboard": [[
+                {"text": "✅ " + i18n.t("trust_accept", lang), "callback_data": f"trust:accept:{owner}"},
+                {"text": "✖️ " + i18n.t("trust_decline", lang), "callback_data": f"trust:decline:{owner}"},
+            ]]},
+        })
+    except TelegramAPIError as exc:
+        if isinstance(exc, TelegramTemporaryError):
+            raise
+        return "not_started"
+    SAFETY.set_trusted(owner, contact, safety.TRUST_PENDING)
+    return None
+
+
+async def handle_shared_trusted_contact(session: aiohttp.ClientSession, message: dict[str, Any]) -> bool:
+    """A user picked a friend via the request_users keyboard; register them as trusted contact."""
+    shared = message.get("users_shared") or {}
+    if shared.get("request_id") != TRUST_REQUEST_ID:
+        return False
+    owner = int((message.get("from") or {}).get("id") or message["chat"]["id"])
+    users = shared.get("users") or [{"user_id": uid} for uid in shared.get("user_ids", [])]
+    contact = next((int(u["user_id"]) for u in users if u.get("user_id")), 0)
+    lang = user_lang(owner)
+    error = await send_trust_invite(session, owner, contact) if contact else "self"
+    if error == "self":
+        text = i18n.t("trust_self", lang)
+    elif error == "not_started":
+        text = i18n.t("trust_not_started", lang)
+    elif error:
+        text = i18n.t("trust_self", lang)
+    else:
+        text = i18n.t("trust_sent", lang)
+    await api(session, "sendMessage", {"chat_id": owner, "text": text, "reply_markup": {"remove_keyboard": True}})
+    await api(session, "sendMessage", menu_payload(owner))
+    return True
 
 
 def create_webhook_app(

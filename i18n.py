@@ -74,6 +74,12 @@ TEXT = {
     "trust_accept": {"uz": "Roziman", "ru": "Согласен"},
     "trust_decline": {"uz": "Rad etish", "ru": "Отклонить"},
     "trust_self": {"uz": "O‘zingizni ishonchli kontakt qila olmaysiz.", "ru": "Нельзя указать самого себя."},
+    "trust_sent": {"uz": "✅ Taklif yuborildi. Do‘stingiz tasdiqlagach, ishonchli kontakt bo‘ladi.",
+                   "ru": "✅ Запрос отправлен. Как только друг подтвердит, он станет доверенным контактом."},
+    "trust_pick_text": {"uz": "Pastdagi tugma orqali ishonchli kontaktni kontaktlaringizdan tanlang.",
+                        "ru": "Кнопкой ниже выберите доверенный контакт из своих контактов."},
+    "trust_pick_button": {"uz": "Kontaktlardan tanlash", "ru": "Выбрать из контактов"},
+    "cancel_kb": {"uz": "Bekor qilish", "ru": "Отмена"},
     "trust_not_started": {
         "uz": "Bu odam avval Qalqon botini ishga tushirishi kerak (@Qalqonn_bot ni ochib /start bossin), shundan keyin qayta urinib ko‘ring.",
         "ru": "Этот человек должен сначала запустить бота Qalqon (@Qalqonn_bot, нажать /start), затем попробуйте снова.",

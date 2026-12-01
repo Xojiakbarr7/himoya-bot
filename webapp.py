@@ -281,6 +281,8 @@ def register(app: web.Application, backend: Any, bot_token: str, page: Path) -> 
             return await backend.clear_trusted(owner)
         if body.get("action") == "add":
             return await backend.set_trusted(owner, chat_id(body.get("contact")))
+        if body.get("action") == "picker":
+            return await backend.trusted_picker(owner)
         raise ValueError("action")
 
     app.router.add_get(API_PREFIX + "groups", endpoint(get_groups))
