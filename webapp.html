@@ -345,6 +345,8 @@ Object.assign(T.uz, {
   trIdHint: "Do‘stingiz Qalqon botini ochib /id yozsa, ID raqamini ko‘radi. Avval u botni ishga tushirishi shart.",
   trIdPh: "Masalan 123456789", trConfirm: "Taklif yuborish",
   trWhen: ["Himoya to‘satdan o‘chsa", "Akkauntingizdan xavfli xabar ketsa"],
+  trPick: "Kontaktlardan tanlash", trPickHint: "Telegram kontaktlaringizdan tanlaysiz — ID shart emas.",
+  trById: "ID raqami bilan qo‘shish", trPickerSent: "Bot chatida kontakt tanlash tugmasi chiqdi. Ilovani yopib, do‘stingizni tanlang.",
 });
 Object.assign(T.ru, {
   allActive: "Все режимы включены", someActive: (n) => "Включено режимов: " + n, noneActive: "Включите режимы",
@@ -375,6 +377,8 @@ Object.assign(T.ru, {
   trIdHint: "Пусть друг откроет бота Qalqon и отправит /id — увидит свой ID. Сначала он должен запустить бота.",
   trIdPh: "Например 123456789", trConfirm: "Отправить запрос",
   trWhen: ["Защита внезапно отключилась", "С аккаунта ушло опасное сообщение"],
+  trPick: "Выбрать из контактов", trPickHint: "Выберите из контактов Telegram — ID не нужен.",
+  trById: "Добавить по ID", trPickerSent: "В чате с ботом появилась кнопка выбора контакта. Закройте приложение и выберите друга.",
 });
 
 /* ---------- illustrations (inline SVG, ids made unique per call) ---------- */
@@ -1134,6 +1138,22 @@ document.addEventListener("click", async (ev) => {
   }
   if (d.act && d.act.startsWith("rc-")) return recoveryAction(d.act, el);
   if (d.act === "tr-add") {
+    const m = t();
+    openSheet(`${sheetTitle(m.trAdd, "heart", "")}
+      <p class="center muted" style="margin:0;line-height:1.45">${esc(m.trPickHint)}</p>
+      <button class="btn" data-act="tr-pick">${svg("users", 20)}${esc(m.trPick)}</button>
+      <button class="btn link" data-act="tr-byid">${esc(m.trById)}</button>
+      <button class="btn ghost" data-act="sheet-close">${esc(m.cancel)}</button>`);
+    return;
+  }
+  if (d.act === "tr-pick") {
+    const m = t();
+    try { await api("trusted", "POST", { action: "picker" }); closeSheet(); toast(m.trPickerSent); haptic("ok");
+      setTimeout(() => { try { tg.close(); } catch (e) {} }, 1800); }
+    catch (e) { sheetError(errorText(e)); }
+    return;
+  }
+  if (d.act === "tr-byid") {
     const m = t();
     openSheet(`${sheetTitle(m.trAdd, "heart", "")}
       <p class="center muted" style="margin:0;line-height:1.45">${esc(m.trIdHint)}</p>

@@ -383,6 +383,26 @@ class SafetyBackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(main.SAFETY.active_guardians(42), [77])
         self.assertEqual((await self.backend.clear_trusted(42))["has"], False)
 
+    async def test_contact_picker_opens_native_chooser(self):
+        await self.backend.trusted_picker(42)
+        kb = next(p["reply_markup"]["keyboard"] for m, p in self.sent if m == "sendMessage" and "keyboard" in p.get("reply_markup", {}))
+        self.assertIn("request_users", kb[0][0])
+        self.assertEqual(kb[0][0]["request_users"]["request_id"], main.TRUST_REQUEST_ID)
+
+    async def test_shared_contact_registers_as_trusted(self):
+        message = {"chat": {"id": 42, "type": "private"}, "from": {"id": 42},
+                   "users_shared": {"request_id": main.TRUST_REQUEST_ID, "users": [{"user_id": 88, "first_name": "Do‘st"}]}}
+        self.assertTrue(await main.handle_shared_trusted_contact(None, message))
+        entry = main.SAFETY.trusted(42)
+        self.assertEqual(entry, {"contact": 88, "status": "pending"})
+        self.assertTrue(any(m == "sendMessage" and p.get("chat_id") == 88 for m, p in self.sent))
+
+    async def test_shared_contact_wrong_request_id_ignored(self):
+        message = {"chat": {"id": 42, "type": "private"}, "from": {"id": 42},
+                   "users_shared": {"request_id": 1, "user_ids": [88]}}
+        self.assertFalse(await main.handle_shared_trusted_contact(None, message))
+        self.assertIsNone(main.SAFETY.trusted(42))
+
     async def test_cannot_trust_self(self):
         with self.assertRaises(webapp.UserError):
             await self.backend.set_trusted(42, 42)
