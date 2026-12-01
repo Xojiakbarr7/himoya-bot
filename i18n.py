@@ -74,6 +74,18 @@ TEXT = {
     "trust_accept": {"uz": "Roziman", "ru": "Согласен"},
     "trust_decline": {"uz": "Rad etish", "ru": "Отклонить"},
     "trust_self": {"uz": "O‘zingizni ishonchli kontakt qila olmaysiz.", "ru": "Нельзя указать самого себя."},
+    "trust_share": {
+        "uz": "{name} hali Qalqon botini ishga tushirmagan, shuning uchun unga to‘g‘ridan-to‘g‘ri so‘rov yubora olmadim.\n\nQuyidagi tugma bilan unga havolani yuboring. U havolani ochib «Start» bossa, tasdiq so‘rovi o‘ziga keladi:",
+        "ru": "{name} ещё не запустил(а) бота Qalqon, поэтому запрос напрямую не отправить.\n\nОтправьте ему ссылку кнопкой ниже. Когда он откроет её и нажмёт «Start», запрос на подтверждение придёт ему:",
+    },
+    "trust_share_fwd": {
+        "uz": "Men seni Qalqon’da ishonchli kontaktim qildim. Shu havolani ochib «Start» bos — akkauntimga xavf bo‘lsa, senga xabar boradi.",
+        "ru": "Я указал(а) тебя доверенным контактом в Qalqon. Открой ссылку и нажми «Start» — при угрозе моему аккаунту тебе придёт уведомление.",
+    },
+    "trust_share_btn": {"uz": "Do‘stga yuborish", "ru": "Отправить другу"},
+    "trust_shared_note": {"uz": "Do‘stingizga yuborish uchun havola tayyorladim 👇", "ru": "Я подготовил ссылку, чтобы отправить другу 👇"},
+    "trust_link_stale": {"uz": "Bu taklif havolasi eskirgan yoki bekor qilingan. Egasidan qayta yuborishini so‘rang.",
+                         "ru": "Эта ссылка-приглашение устарела или отменена. Попросите владельца отправить её снова."},
     "trust_sent": {"uz": "✅ Taklif yuborildi. Do‘stingiz tasdiqlagach, ishonchli kontakt bo‘ladi.",
                    "ru": "✅ Запрос отправлен. Как только друг подтвердит, он станет доверенным контактом."},
     "trust_pick_text": {"uz": "Pastdagi tugma orqali ishonchli kontaktni kontaktlaringizdan tanlang.",

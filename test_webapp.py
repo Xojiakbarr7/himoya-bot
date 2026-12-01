@@ -375,7 +375,8 @@ class SafetyBackendTests(unittest.IsolatedAsyncioTestCase):
     async def test_trusted_invite_and_removal(self):
         self.assertEqual((await self.backend.trusted(42))["has"], False)
         result = await self.backend.set_trusted(42, 77)
-        self.assertEqual(result["status"], "pending")
+        self.assertEqual(result["status"], "pending")      # from trusted()
+        self.assertTrue(result["delivered"])               # contact reachable in this test
         self.assertEqual(result["name"], "Vali")
         self.assertTrue(any(m == "sendMessage" and p["chat_id"] == 77 for m, p in self.sent))
         self.assertEqual(main.SAFETY.active_guardians(42), [])      # not confirmed
@@ -407,11 +408,29 @@ class SafetyBackendTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(webapp.UserError):
             await self.backend.set_trusted(42, 42)
 
-    async def test_trust_invite_failure_is_readable(self):
-        main.api.side_effect = main.TelegramAPIError("bot was blocked")
-        with self.assertRaises(webapp.UserError):
-            await self.backend.set_trusted(42, 77)
-        self.assertIsNone(main.SAFETY.trusted(42))
+    async def test_unreachable_contact_gets_a_forward_link(self):
+        # The contact has not started the bot: delivery of the confirmation fails,
+        # but the owner still gets a shareable invite link and the contact stays pending.
+        async def call(session, method, payload=None):
+            payload = payload or {}
+            self.sent.append((method, payload))
+            if method == "sendMessage" and payload.get("chat_id") == 77:
+                raise main.TelegramAPIError("bot was blocked")   # contact has not started the bot
+            if method == "getChat":
+                return {"id": payload.get("chat_id"), "first_name": "Onam"}
+            return {}
+        main.BOT_USERNAME = "Qalqonn_bot"
+        main.api.side_effect = call
+        result = await self.backend.set_trusted(42, 77)
+        self.assertFalse(result["delivered"])
+        self.assertEqual(main.SAFETY.trusted(42), {"contact": 77, "status": "pending"})
+        share = next(p for m, p in self.sent if m == "sendMessage" and p.get("chat_id") == 42 and "t.me/Qalqonn_bot?start=trust_42" in p.get("text", ""))
+        self.assertIn("inline_keyboard", share["reply_markup"])
+
+    async def test_deep_link_start_delivers_confirmation(self):
+        main.SAFETY.set_trusted(42, 88, "pending")
+        self.assertTrue(await main.handle_trust_start(main.api, 88, 42))
+        self.assertTrue(any(m == "sendMessage" and p.get("chat_id") == 88 and "inline_keyboard" in p.get("reply_markup", {}) for m, p in self.sent))
 
 
 if __name__ == "__main__":
