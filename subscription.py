@@ -8,7 +8,9 @@ class SubscriptionGate:
     def __init__(self, channel: str):
         self.channel = channel
         self.bot_id = 0
-        self.admin_state = (False, 0.0)
+        # -inf, not 0.0: time.monotonic() can be < 30 on a freshly booted host, which would
+        # otherwise treat the never-checked state as a fresh cache and skip the first real check.
+        self.admin_state = (False, float("-inf"))
         self.cache = OrderedDict()
 
     async def admin_ready(self, call, force=False):
