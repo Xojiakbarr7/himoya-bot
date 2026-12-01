@@ -325,6 +325,26 @@ Object.assign(T.uz, {
   okDone: "Yaxshi", successText: "Endi kanal va guruhlarda to‘liq nazoratni davom ettirishingiz mumkin.",
   subTitle2: "Kanalga obuna bo‘ling", generalKpi: "Umumiy ko‘rsatkichlar", top5: "Top 5 chatlar", kindsShort: "Tahdid turlari",
   rcConnected: "Ulangan kanallar va guruhlar", rcBackupYes: "Zaxira: bor", rcBackupNo: "Zaxira: yo‘q", rcKeyShort: "Zaxira kalit",
+  cuEntry: ["Xavfsizlik tekshiruvi", "Akkauntingiz qanchalik himoyalangan"], cuTitle: "Xavfsizlik tekshiruvi",
+  cuSub: "Himoya darajangizni oshiring", cuScore: "Himoya darajasi", cuAuto: "Bot tekshiradi", cuSelf: "O‘zingiz tasdiqlang",
+  cuDone: "Bajarildi", cuTodo: "Tavsiya etiladi",
+  cuItems: {
+    connected: ["Business ulangan", "Qalqon chatlaringizni kuzatmoqda"],
+    delete: ["Xabarlarni o‘chirish huquqi", "Zararli xabarlarni o‘chirish uchun"],
+    reply: ["Javob berish huquqi", "Chiquvchi ogohlantirish uchun"],
+    backup: ["Kanal zaxira kaliti", "Akkaunt buzilsa, kanalga qaytish uchun"],
+    twofa: ["Ikki bosqichli parol", "Telegram → Maxfiylik → Ikki bosqichli tasdiqlash"],
+    email: ["Tiklash emaili", "Parol unutilsa, email orqali qaytasiz — eng muhimi"],
+    sessions: ["Faol sessiyalarni tekshirdim", "Sozlamalar → Qurilmalar: begonalarni yoping"],
+  },
+  trEntry: ["Ishonchli kontakt", "Akkaunt buzilsa, do‘stingiz ogohlanadi"], trTitle: "Ishonchli kontakt",
+  trSub: "Akkauntingizga xavf bo‘lsa, ishonchli odam xabar oladi",
+  trHow: "Akkauntingiz buzg‘unchi qo‘liga o‘tsa, u sizga kelgan ogohlantirishni o‘chirishi mumkin. Shuning uchun Qalqon oldindan tanlangan ishonchli odamingizga xabar beradi.",
+  trNone: "Hali ishonchli kontakt tanlanmagan.", trAdd: "Ishonchli kontakt qo‘shish", trRemove: "Olib tashlash",
+  trPending: "Tasdiqlanishi kutilmoqda", trActive: "Faol", trIdLabel: "Telegram ID raqami",
+  trIdHint: "Do‘stingiz Qalqon botini ochib /id yozsa, ID raqamini ko‘radi. Avval u botni ishga tushirishi shart.",
+  trIdPh: "Masalan 123456789", trConfirm: "Taklif yuborish",
+  trWhen: ["Himoya to‘satdan o‘chsa", "Akkauntingizdan xavfli xabar ketsa"],
 });
 Object.assign(T.ru, {
   allActive: "Все режимы включены", someActive: (n) => "Включено режимов: " + n, noneActive: "Включите режимы",
@@ -335,6 +355,26 @@ Object.assign(T.ru, {
   okDone: "Отлично", successText: "Теперь вы снова полностью управляете каналами и группами.",
   subTitle2: "Подпишитесь на канал", generalKpi: "Общие показатели", top5: "Топ-5 чатов", kindsShort: "Типы угроз",
   rcConnected: "Подключённые каналы и группы", rcBackupYes: "Резерв: есть", rcBackupNo: "Резерв: нет", rcKeyShort: "Резервный ключ",
+  cuEntry: ["Проверка безопасности", "Насколько защищён ваш аккаунт"], cuTitle: "Проверка безопасности",
+  cuSub: "Повысьте уровень защиты", cuScore: "Уровень защиты", cuAuto: "Проверяет бот", cuSelf: "Подтвердите сами",
+  cuDone: "Выполнено", cuTodo: "Рекомендуется",
+  cuItems: {
+    connected: ["Business подключён", "Qalqon следит за вашими чатами"],
+    delete: ["Право удалять сообщения", "Чтобы удалять вредоносные сообщения"],
+    reply: ["Право отвечать", "Для исходящих предупреждений"],
+    backup: ["Резервный ключ канала", "Чтобы вернуться в канал при взломе"],
+    twofa: ["Двухэтапный пароль", "Telegram → Конфиденциальность → Двухэтапная аутентификация"],
+    email: ["Email для восстановления", "Если забудете пароль — вернётесь через email. Самое важное"],
+    sessions: ["Проверил активные сессии", "Настройки → Устройства: завершите чужие"],
+  },
+  trEntry: ["Доверенный контакт", "При взломе предупредим вашего друга"], trTitle: "Доверенный контакт",
+  trSub: "При угрозе аккаунту сообщим доверенному человеку",
+  trHow: "Если аккаунт попадёт к злоумышленнику, он удалит пришедшее вам предупреждение. Поэтому Qalqon сообщит заранее выбранному доверенному человеку.",
+  trNone: "Доверенный контакт ещё не выбран.", trAdd: "Добавить доверенный контакт", trRemove: "Удалить",
+  trPending: "Ожидает подтверждения", trActive: "Активен", trIdLabel: "Telegram ID",
+  trIdHint: "Пусть друг откроет бота Qalqon и отправит /id — увидит свой ID. Сначала он должен запустить бота.",
+  trIdPh: "Например 123456789", trConfirm: "Отправить запрос",
+  trWhen: ["Защита внезапно отключилась", "С аккаунта ушло опасное сообщение"],
 });
 
 /* ---------- illustrations (inline SVG, ids made unique per call) ---------- */
@@ -437,11 +477,17 @@ const ICON = {
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>', paste: '<rect x="7" y="4" width="10" height="4" rx="1.5"/><path d="M8 6H6.5A1.5 1.5 0 0 0 5 7.5v12A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-12A1.5 1.5 0 0 0 17.5 6H16"/>',
   checkc: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 7l8 6 8-6"/>',
+  phone2: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+  gauge2: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-5"/>',
+  heart: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',
 };
 const svg = (name, size = 20, width = 2) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
 
+const SUBSCREENS = ["recovery", "checkup", "trusted"];
 const S = { lang: "uz", tab: "home", state: null, history: null, historyQuery: "", historyTab: "all", openChat: null,
-            report: {}, period: 7, groups: null, scanText: "", scanResult: null, busy: false, showTips: false };
+            report: {}, period: 7, groups: null, scanText: "", scanResult: null, busy: false, showTips: false,
+            checkup: null, trusted: null };
 const t = () => T[S.lang] || T.uz;
 const mediaUrls = [];
 const avatarUrls = new Map();  // chat id -> blob URL ("" = no photo); kept for the whole session
@@ -553,6 +599,9 @@ function renderHome() {
     ${problems.map((p) => `<div class="warnrow"><span style="color:var(--gold);display:grid">${svg("alert", 24)}</span>
       <span class="grow"><span style="display:block;font-size:14px;font-weight:600">${esc(p)}</span><span class="info" style="font-size:12px">${esc(m.fixSub)}</span></span>
       <button class="btn gold small" data-go="settings">${esc(m.fix)}</button></div>`).join("")}
+    <button class="card row" data-go="checkup" style="min-height:72px">
+      <span class="icon green" style="width:44px;height:44px">${svg("gauge2", 24)}</span>
+      <span class="grow"><span class="title">${esc(m.cuEntry[0])}</span><span class="info">${esc(m.cuEntry[1])}</span></span>${svg("chev", 18)}</button>
     <button class="btn" data-go="check" style="min-height:56px;font-size:17px">${svg("search", 22, 2.4)}${esc(m.check)}</button>
     <section class="card">
       <div style="display:flex;align-items:center;padding:14px 14px 4px"><h2 class="grow">${esc(m.protectSettings)}</h2><span class="muted" style="display:grid">${svg("sliders", 20)}</span></div>
@@ -701,9 +750,14 @@ function renderSettings() {
       ${st.rights_checked ? rightRow(st.rights.delete, m.rDelete[0], m.rDelete[1]) + rightRow(st.rights.reply, m.rReply[0], m.rReply[1]) : `<div class="pad small muted">${esc(m.rightsUnknown)}</div>`}
       ${missing ? `<button class="row" data-act="howfix" aria-expanded="${!!S.showFix}" style="color:var(--accent-text);min-height:46px">${svg("info", 18)}<span class="grow" style="font-size:14px;font-weight:600">${esc(m.howFix)}</span></button>
         ${S.showFix ? `<div class="notice warn" style="border-radius:0">${esc(m.rightsHow)}</div>` : ""}` : ""}</section>` : ""}
-    <button class="card row" data-go="recovery" style="min-height:62px">
-      <span class="icon gold">${svg("key")}</span>
-      <span class="grow"><span class="title">${esc(m.rcEntry[0])}</span><span class="info">${esc(m.rcEntry[1])}</span></span>${svg("chev", 18)}</button>
+    <section class="card">
+      <button class="row" data-go="checkup" style="min-height:62px"><span class="icon green">${svg("gauge2")}</span>
+        <span class="grow"><span class="title">${esc(m.cuEntry[0])}</span><span class="info">${esc(m.cuEntry[1])}</span></span>${svg("chev", 18)}</button>
+      <button class="row" data-go="trusted" style="min-height:62px"><span class="icon" style="color:var(--bad)">${svg("heart")}</span>
+        <span class="grow"><span class="title">${esc(m.trEntry[0])}</span><span class="info">${esc(m.trEntry[1])}</span></span>${svg("chev", 18)}</button>
+      <button class="row" data-go="recovery" style="min-height:62px"><span class="icon gold">${svg("key")}</span>
+        <span class="grow"><span class="title">${esc(m.rcEntry[0])}</span><span class="info">${esc(m.rcEntry[1])}</span></span>${svg("chev", 18)}</button>
+    </section>
     <section class="card"><div style="padding:14px 14px 2px"><h2>${esc(m.groups)}</h2></div>${groups}${addGroup}</section>
     <section class="section"><h2>${esc(m.general)}</h2><div class="card">${weeklyRow}
       <div class="row"><span class="grow" style="font-size:15px">${esc(m.lang)}</span>
@@ -738,6 +792,61 @@ function renderRecovery() {
       <button class="card row" data-act="rc-use-open" style="border:1px solid var(--line);border-radius:18px;min-height:66px">
         <span class="icon gold">${svg("key")}</span><span class="grow"><span class="title">${esc(m.rcUseKey)}</span><span class="info">${esc(m.rcOther[1])}</span></span>${svg("chev", 16)}</button></section>
     <p class="small muted" style="margin:0 4px;display:flex;gap:8px">${svg("info", 16)}<span>${esc(m.rcWarning)}</span></p></div>`;
+}
+
+function backTo() { return S.state && S.state.subscription === "member" && (S.state.connected || skipOnboarding) ? "settings" : "home"; }
+function subHeader(title) {
+  return `<header class="topbar"><button class="iconbtn" data-go="${backTo()}" aria-label="orqaga">${svg("back", 20)}</button>
+    <span class="ttl" style="text-align:left;flex:1">${esc(title)}</span><span style="width:42px"></span></header>`;
+}
+
+function scoreRing(score, size = 150) {
+  const c = 2 * Math.PI * 56, len = (Math.max(0, Math.min(100, score)) / 100) * c;
+  const col = score >= 80 ? "#3DDC97" : score >= 50 ? "#F5B93A" : "#FF6B61";
+  return `<div style="position:relative;width:${size}px;height:${size}px;margin:0 auto">
+    <svg width="${size}" height="${size}" viewBox="0 0 150 150" role="img" aria-label="${score} / 100">
+      <circle cx="75" cy="75" r="56" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="12"/>
+      <circle cx="75" cy="75" r="56" fill="none" style="stroke:${col};filter:drop-shadow(0 0 8px ${col})" stroke-width="12" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 75 75)"/></svg>
+    <div style="position:absolute;inset:0;display:grid;place-items:center;text-align:center"><div><div style="font-size:40px;font-weight:800;letter-spacing:-1px;line-height:1;color:${col}">${score}</div><div class="muted small">/100</div></div></div></div>`;
+}
+
+function renderCheckup() {
+  const m = t(), cu = S.checkup;
+  if (!cu) return `<div class="screen">${subHeader(m.cuTitle)}<div class="skeleton"></div></div>`;
+  const group = (kind, label) => {
+    const items = cu.items.filter((it) => it.kind === kind);
+    return `<section class="section"><h2>${esc(label)}</h2><div class="card">${items.map((it) => {
+      const [title, info] = m.cuItems[it.key];
+      const toggleable = kind === "self";
+      return `<${toggleable ? "button" : "div"} class="row"${toggleable ? ` role="switch" aria-checked="${it.done}" data-checkup="${it.key}"` : ""} style="min-height:62px">
+        <span class="icon ${it.done ? "green" : "off"}" style="width:34px;height:34px;border-radius:11px">${svg(it.done ? "checkc" : (kind === "self" ? "phone2" : "shield"), 18)}</span>
+        <span class="grow"><span class="title">${esc(title)}</span><span class="info" style="font-size:12px">${esc(info)}</span></span>
+        ${toggleable ? '<span class="switch"></span>' : `<span style="color:${it.done ? "var(--ok)" : "var(--faint)"};display:grid">${svg(it.done ? "check" : "x", 18, 2.4)}</span>`}
+      </${toggleable ? "button" : "div"}>`;
+    }).join("")}</div></section>`;
+  };
+  return `<div class="screen">${subHeader(m.cuTitle)}
+    <div class="hero-shield" style="padding-top:0">${scoreRing(cu.score)}</div>
+    <p class="center muted" style="margin:-6px 0 0">${esc(m.cuSub)}</p>
+    ${group("auto", m.cuAuto)}${group("self", m.cuSelf)}</div>`;
+}
+
+function renderTrusted() {
+  const m = t(), tr = S.trusted;
+  if (!tr) return `<div class="screen">${subHeader(m.trTitle)}<div class="skeleton"></div></div>`;
+  const body = tr.has
+    ? `<div class="card"><div class="row" style="min-height:66px">
+        <span class="avatar" style="width:44px;height:44px;background:${AVATAR[0]}">${svg("heart", 22)}</span>
+        <span class="grow"><span class="title">${esc(tr.name)}</span>
+          <span class="info" style="color:${tr.status === "active" ? "var(--ok)" : "var(--gold)"}">${esc(tr.status === "active" ? m.trActive : m.trPending)}</span></span></div>
+        <div class="pad" style="padding-top:4px"><button class="btn outline" data-act="tr-remove" style="min-height:46px;color:var(--bad);border-color:rgba(255,107,97,.4)">${esc(m.trRemove)}</button></div></div>`
+    : `<button class="btn gold" data-act="tr-add">${svg("plus", 20, 2.4)}${esc(m.trAdd)}</button>`;
+  return `<div class="screen">${subHeader(m.trTitle)}
+    <div class="art" style="margin:-4px 0 -8px">${shieldArt(150)}</div>
+    <p class="center muted" style="margin:0 2px;line-height:1.5">${esc(m.trSub)}</p>
+    <div class="notice info">${svg("info", 18)}<span>${esc(m.trHow)}</span></div>
+    <section class="section"><div class="card">${m.trWhen.map((w, i) => `<div class="row" style="min-height:48px"><span class="icon amber" style="width:30px;height:30px;border-radius:9px">${svg("alert", 16)}</span><span class="grow small">${esc(w)}</span></div>`).join("")}</div></section>
+    ${body}</div>`;
 }
 
 function openSheet(inner) {
@@ -900,14 +1009,14 @@ let skipOnboarding = false;
 function renderNav() {
   const nav = $("nav"), m = t();
   const tabs = [["home", "home"], ["check", "search"], ["history", "clock"], ["report", "chart"], ["settings", "gear"]];
-  nav.innerHTML = tabs.map(([id, icon], i) => `<button data-tab="${id}" ${(S.tab === "recovery" ? "settings" : S.tab) === id ? 'aria-current="page"' : ""}>${svg(icon, 22)}${esc(m.nav[i])}</button>`).join("");
+  nav.innerHTML = tabs.map(([id, icon], i) => `<button data-tab="${id}" ${(SUBSCREENS.includes(S.tab) ? "settings" : S.tab) === id ? 'aria-current="page"' : ""}>${svg(icon, 22)}${esc(m.nav[i])}</button>`).join("");
 }
 function render() {
   document.documentElement.lang = S.lang;
   const st = S.state;
   let html, nav = false;
   if (!st) html = `<div class="screen"><div class="skeleton"></div><div class="skeleton"></div></div>`;
-  else if (S.tab === "recovery") { html = renderRecovery(); nav = st.subscription === "member" && (st.connected || skipOnboarding); }
+  else if (SUBSCREENS.includes(S.tab)) { html = { recovery: renderRecovery, checkup: renderCheckup, trusted: renderTrusted }[S.tab](); nav = st.subscription === "member" && (st.connected || skipOnboarding); }
   else if (st.subscription !== "member") html = renderSubscribe();
   else if (!st.connected && !skipOnboarding && S.tab === "home") { html = renderOnboarding(); }
   else {
@@ -931,6 +1040,8 @@ async function loadTab() {
     if (S.tab === "report" && !S.report[S.period]) { S.report[S.period] = await api("report?days=" + S.period); render(); }
     if (S.tab === "settings" && S.groups == null) { S.groups = (await api("groups")).groups; render(); }
     if (S.tab === "recovery" && !S.recovery) { S.recovery = await api("recovery"); render(); }
+    if (S.tab === "checkup" && !S.checkup) { S.checkup = await api("checkup"); render(); }
+    if (S.tab === "trusted" && !S.trusted) { S.trusted = await api("trusted"); render(); }
   } catch (e) { if (e.code === "subscribe") { await refresh(); } else toast(errorText(e)); }
 }
 async function refresh() {
@@ -1013,7 +1124,39 @@ document.addEventListener("click", async (ev) => {
     $("rc-mode-info").textContent = d.rcmode === "full" ? t().rcFullInfo : t().rcBasicInfo;
     return;
   }
+  if (d.checkup) {
+    const it = S.checkup.items.find((x) => x.key === d.checkup);
+    if (!it) return;
+    const before = it.done; it.done = !it.done; render(); haptic();
+    try { S.checkup = await api("checkup", "PUT", { item: d.checkup, done: !before }); render(); }
+    catch (e) { it.done = before; render(); toast(errorText(e)); }
+    return;
+  }
   if (d.act && d.act.startsWith("rc-")) return recoveryAction(d.act, el);
+  if (d.act === "tr-add") {
+    const m = t();
+    openSheet(`${sheetTitle(m.trAdd, "heart", "")}
+      <p class="center muted" style="margin:0;line-height:1.45">${esc(m.trIdHint)}</p>
+      <div class="field"><label for="tr-id">${esc(m.trIdLabel)}</label><input id="tr-id" inputmode="numeric" autocomplete="off" placeholder="${esc(m.trIdPh)}"></div>
+      <button class="btn" data-act="tr-confirm">${esc(m.trConfirm)}</button>
+      <button class="btn ghost" data-act="sheet-close">${esc(m.cancel)}</button>`);
+    return;
+  }
+  if (d.act === "tr-confirm") {
+    const raw = ($("tr-id").value || "").trim();
+    if (!/^[0-9]{3,15}$/.test(raw)) { $("tr-id").focus(); return; }
+    el.disabled = true;
+    try { S.trusted = await api("trusted", "POST", { action: "add", contact: Number(raw) }); closeSheet(); haptic("ok"); render(); toast(t().saved); }
+    catch (e) { sheetError(errorText(e)); el.disabled = false; }
+    return;
+  }
+  if (d.act === "tr-remove") {
+    const m = t();
+    if (!(await confirmSheet({ title: m.trRemove, text: "", yes: m.trRemove, danger: true, icon: "x" }))) return;
+    try { S.trusted = await api("trusted", "POST", { action: "remove" }); haptic("ok"); render(); }
+    catch (e) { toast(errorText(e)); }
+    return;
+  }
   if (d.act === "sheet-close") { closeSheet(); return; }
   if (d.act === "copy") {
     const value = $("secret-value").textContent;
@@ -1044,7 +1187,7 @@ document.addEventListener("click", async (ev) => {
       return;
     }
     case "tips": S.showTips = !S.showTips; render(); return;
-    case "recheck": S.state = null; S.history = null; S.groups = null; S.report = {}; render(); return refresh();
+    case "recheck": S.state = null; S.history = null; S.groups = null; S.report = {}; S.checkup = null; S.trusted = null; render(); return refresh();
     case "skip-onboarding": skipOnboarding = true; S.tab = "settings"; render(); loadTab(); return;
   }
 });

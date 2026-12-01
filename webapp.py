@@ -33,6 +33,7 @@ MAX_BODY = 8192
 INIT_DATA_TTL = 24 * 3600
 SETTING_KEYS = ("auto", "warning", "history", "weekly")
 GROUP_MODES = ("all", "suspicious", "off")
+CHECKUP_SELF = ("twofa", "email", "sessions")
 CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'unsafe-inline'; "
        "connect-src 'self'; img-src 'self' blob: data:; frame-ancestors https://web.telegram.org https://*.telegram.org; "
        "base-uri 'none'; form-action 'none'")
@@ -262,5 +263,29 @@ def register(app: web.Application, backend: Any, bot_token: str, page: Path) -> 
     app.router.add_get(API_PREFIX + "avatar/{chat_id}", endpoint(get_avatar, limiter=media_limit))
     app.router.add_get(API_PREFIX + "report", endpoint(get_report))
     app.router.add_post(API_PREFIX + "scan", endpoint(post_scan, limiter=scan_limit))
+    async def get_checkup(request: web.Request, owner: int, user: dict[str, Any]) -> dict[str, Any]:
+        return await backend.checkup(owner)
+
+    async def put_checkup(request: web.Request, owner: int, user: dict[str, Any]) -> dict[str, Any]:
+        body = await read_json(request)
+        if body.get("item") not in CHECKUP_SELF or type(body.get("done")) is not bool:
+            raise ValueError("checkup")
+        return await backend.set_checkup(owner, body["item"], body["done"])
+
+    async def get_trusted(request: web.Request, owner: int, user: dict[str, Any]) -> dict[str, Any]:
+        return await backend.trusted(owner)
+
+    async def post_trusted(request: web.Request, owner: int, user: dict[str, Any]) -> dict[str, Any]:
+        body = await read_json(request)
+        if body.get("action") == "remove":
+            return await backend.clear_trusted(owner)
+        if body.get("action") == "add":
+            return await backend.set_trusted(owner, chat_id(body.get("contact")))
+        raise ValueError("action")
+
     app.router.add_get(API_PREFIX + "groups", endpoint(get_groups))
     app.router.add_put(API_PREFIX + "groups", endpoint(put_group))
+    app.router.add_get(API_PREFIX + "checkup", endpoint(get_checkup))
+    app.router.add_put(API_PREFIX + "checkup", endpoint(put_checkup))
+    app.router.add_get(API_PREFIX + "trusted", endpoint(get_trusted))
+    app.router.add_post(API_PREFIX + "trusted", endpoint(post_trusted, limiter=recovery_limit))
