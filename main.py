@@ -15,6 +15,7 @@ import group_rules
 import safety
 import i18n
 import recovery_announcement
+import secret_pdf
 import webapp
 import hashlib
 import io
@@ -1899,8 +1900,15 @@ async def process_update(session: aiohttp.ClientSession, store: Store, update: d
         await check_member_impersonation(session, update["chat_member"])
         return
     backend = DELETED_HISTORY if isinstance(DELETED_HISTORY, PostgresMessageHistory) else None
-    if await channel_recovery.handle(update, lambda method, payload: api(session, method, payload),
-                                     backend._execute if backend else None):
+
+    async def recovery_api(method: str, payload: dict[str, Any]) -> Any:
+        if method == "__pdf__":
+            await send_secret_document(session, payload["chat_id"], payload["filename"],
+                                       payload["title"], payload["secret"], payload["info"])
+            return {}
+        return await api(session, method, payload)
+
+    if await channel_recovery.handle(update, recovery_api, backend._execute if backend else None):
         return
     if "deleted_business_messages" in update:
         await handle_business_deletions(session, store, update["deleted_business_messages"])
@@ -2711,6 +2719,23 @@ class MiniAppBackend:
                                                 "reply_markup": channel_recovery.PICKER_KEYBOARD})
         return {"ok": True}
 
+    async def recovery_pdf(self, owner: int, kind: str, title: str, secret: str) -> dict[str, Any]:
+        """Send the just-shown recovery code or backup key to the owner's chat as a PDF."""
+        if kind not in {"code", "key"} or not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", secret):
+            raise ValueError("pdf")
+        lang = user_lang(owner)
+        head = i18n.t("pdf_key_title" if kind == "key" else "pdf_code_title", lang)
+        clean = re.sub(r"[^\w .’'-]", "", str(title))[:60]
+        info = [i18n.t("pdf_for", lang) + " " + clean] if clean else []
+        info += [i18n.t("pdf_warn_key" if kind == "key" else "pdf_warn_code", lang), i18n.t("pdf_save", lang)]
+        try:
+            await send_secret_document(self.session, owner, f"qalqon-{kind}.pdf", head, secret, info)
+        except TelegramAPIError as exc:
+            if isinstance(exc, TelegramTemporaryError):
+                raise
+            raise webapp.UserError(i18n.t("pdf_failed", lang)) from None
+        return {"ok": True}
+
     # groups ---------------------------------------------------------------
     async def _is_admin(self, chat_id: int, owner: int, fresh: bool = False) -> bool | None:
         if GROUP_RULES is None:
@@ -2898,6 +2923,40 @@ async def handle_shared_trusted_contact(session: aiohttp.ClientSession, message:
     await api(session, "sendMessage", menu_payload(owner))
     return True
 
+
+
+_DOCUMENT_TASKS: set[asyncio.Task] = set()
+
+
+async def send_secret_document(session: aiohttp.ClientSession, chat_id: int, filename: str,
+                               title: str, secret: str, info: list[str], ttl: int = 900) -> None:
+    """Send the recovery code / backup key as a one-page PDF, then auto-delete the message."""
+    pdf = secret_pdf.build_pdf(title, secret, info)
+    form = aiohttp.FormData()
+    form.add_field("chat_id", str(chat_id))
+    form.add_field("caption", ("\U0001f512 " + title + "\n\n" + "\n".join(info))[:1000])
+    form.add_field("document", pdf, filename=filename, content_type="application/pdf")
+    try:
+        async with session.post(f"{API_BASE}/sendDocument", data=form, allow_redirects=False) as response:
+            data = json.loads(await response.read())
+    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
+        raise TelegramTemporaryError(f"PDF yuborishda tarmoq xatosi ({type(exc).__name__})") from None
+    if not data.get("ok"):
+        raise TelegramAPIError(api_error_text(data))
+    message_id = (data.get("result") or {}).get("message_id")
+    if not message_id:
+        return
+
+    async def remove_later() -> None:
+        await asyncio.sleep(ttl)
+        try:
+            await api(session, "deleteMessage", {"chat_id": chat_id, "message_id": message_id})
+        except TelegramAPIError:
+            log.warning("PDF maxfiy xabarini avtomatik o‘chirib bo‘lmadi")
+
+    task = asyncio.create_task(remove_later())
+    _DOCUMENT_TASKS.add(task)
+    task.add_done_callback(_DOCUMENT_TASKS.discard)
 
 
 def create_webhook_app(

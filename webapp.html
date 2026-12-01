@@ -325,6 +325,7 @@ Object.assign(T.uz, {
   okDone: "Yaxshi", successText: "Endi kanal va guruhlarda to‘liq nazoratni davom ettirishingiz mumkin.",
   subTitle2: "Kanalga obuna bo‘ling", generalKpi: "Umumiy ko‘rsatkichlar", top5: "Top 5 chatlar", kindsShort: "Tahdid turlari",
   rcConnected: "Ulangan kanallar va guruhlar", rcBackupYes: "Zaxira: bor", rcBackupNo: "Zaxira: yo‘q", rcKeyShort: "Zaxira kalit",
+  rcPdf: "PDF yuklab olish", rcPdfSent: "📄 PDF fayl botingizga yuborildi. Uni yuklab oling va xavfsiz saqlang.",
   cuEntry: ["Xavfsizlik tekshiruvi", "Akkauntingiz qanchalik himoyalangan"], cuTitle: "Xavfsizlik tekshiruvi",
   cuSub: "Himoya darajangizni oshiring", cuScore: "Himoya darajasi", cuAuto: "Bot tekshiradi", cuSelf: "O‘zingiz tasdiqlang",
   cuDone: "Bajarildi", cuTodo: "Tavsiya etiladi",
@@ -357,6 +358,7 @@ Object.assign(T.ru, {
   okDone: "Отлично", successText: "Теперь вы снова полностью управляете каналами и группами.",
   subTitle2: "Подпишитесь на канал", generalKpi: "Общие показатели", top5: "Топ-5 чатов", kindsShort: "Типы угроз",
   rcConnected: "Подключённые каналы и группы", rcBackupYes: "Резерв: есть", rcBackupNo: "Резерв: нет", rcKeyShort: "Резервный ключ",
+  rcPdf: "Скачать PDF", rcPdfSent: "📄 PDF отправлен в чат с ботом. Скачайте и сохраните в надёжном месте.",
   cuEntry: ["Проверка безопасности", "Насколько защищён ваш аккаунт"], cuTitle: "Проверка безопасности",
   cuSub: "Повысьте уровень защиты", cuScore: "Уровень защиты", cuAuto: "Проверяет бот", cuSelf: "Подтвердите сами",
   cuDone: "Выполнено", cuTodo: "Рекомендуется",
@@ -475,6 +477,7 @@ const ICON = {
   plus: '<path d="M12 5v14M5 12h14"/>', out: '<path d="M7 17L17 7M9 7h8v8"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/>', back: '<path d="M15 6l-6 6 6 6"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+  pdf: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 14h6M9 17h4"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>',
   bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
   scan: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>',
@@ -869,12 +872,13 @@ function sheetError(text) {
 const sheetTitle = (title, icon, cls = "") => `${icon ? `<span class="icon ${cls}" style="align-self:center;width:56px;height:56px;border-radius:18px">${svg(icon, 26)}</span>` : ""}
   <h2 style="margin:0;text-align:center;font-size:20px;font-weight:700;text-transform:none;letter-spacing:0;color:var(--ink)">${esc(title)}</h2>`;
 
-function secretSheet(title, text, value) {
+function secretSheet(title, text, value, kind) {
   const m = t();
   openSheet(`${sheetTitle(title, "lock", "gold")}
     <p class="center muted" style="margin:0;line-height:1.45">${esc(text)}</p>
-    <div class="secret" id="secret-value">${esc(value)}</div>
+    <div class="secret" id="secret-value" data-kind="${esc(kind || "")}" data-title="${esc(title)}">${esc(value)}</div>
     <button class="btn" data-act="copy">${svg("copy", 18)}${esc(m.rcCopy)}</button>
+    ${kind ? `<button class="btn outline" data-act="secret-pdf">${svg("pdf", 18)}${esc(m.rcPdf)}</button>` : ""}
     <button class="btn ghost" data-act="sheet-close">${esc(m.rcSaved)}</button>`);
 }
 function resultSheet(result) {
@@ -916,7 +920,7 @@ async function recoveryAction(act, el) {
       if (!chat) { $("rc-chat").focus(); return; }
       const r = await recoveryCall(el, { action: "connect", chat, mode: S.rcMode || "basic" });
       if (!r) return;
-      haptic("ok"); secretSheet(m.rcCodeTitle + " · " + r.title, m.rcCodeText, r.code); reloadRecovery();
+      haptic("ok"); secretSheet(m.rcCodeTitle + " · " + r.title, m.rcCodeText, r.code, "code"); reloadRecovery();
       return;
     }
     case "rc-picker": {
@@ -950,7 +954,7 @@ async function recoveryAction(act, el) {
     }
     case "rc-backup-create": {
       const r = await recoveryCall(el, { action: "backup_create", chat: Number(el.dataset.chatId) });
-      if (r) { haptic("ok"); secretSheet(m.rcKeyTitle, m.rcKeyText, r.key); reloadRecovery(); }
+      if (r) { haptic("ok"); secretSheet(m.rcKeyTitle, m.rcKeyText, r.key, "key"); reloadRecovery(); }
       return;
     }
     case "rc-backup-revoke": {
@@ -1178,6 +1182,14 @@ document.addEventListener("click", async (ev) => {
     return;
   }
   if (d.act === "sheet-close") { closeSheet(); return; }
+  if (d.act === "secret-pdf") {
+    const node = $("secret-value"); el.disabled = true;
+    try { await api("recovery", "POST", { action: "pdf", kind: node.dataset.kind, title: node.dataset.title, secret: node.textContent });
+      toast(t().rcPdfSent); haptic("ok"); }
+    catch (e) { sheetError(errorText(e)); }
+    finally { if (el.isConnected) el.disabled = false; }
+    return;
+  }
   if (d.act === "copy") {
     const value = $("secret-value").textContent;
     try { await navigator.clipboard.writeText(value); toast(t().rcCopied); haptic("ok"); }
