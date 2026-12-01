@@ -297,7 +297,9 @@ class RecoveryBackendTests(unittest.IsolatedAsyncioTestCase):
         async def call(session, method, payload):
             return await self.telegram(method, payload)
 
+        import safety
         for patcher in (patch.object(main, "DELETED_HISTORY", durable),
+                        patch.object(main, "SAFETY", safety.Safety(self.store.db)),
                         patch.object(main, "api", AsyncMock(side_effect=call))):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -330,6 +332,66 @@ class RecoveryBackendTests(unittest.IsolatedAsyncioTestCase):
         main.api.side_effect = main.TelegramAPIError("chat not found")
         with self.assertRaisesRegex(webapp.UserError, "Telegram"):
             await self.backend.recovery_connect(self.owner, "@yoq_kanal", "basic")
+
+
+class SafetyBackendTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        import safety
+        self.directory = tempfile.TemporaryDirectory()
+        self.store = main.Store(Path(self.directory.name) / "s.sqlite")
+        self.store.save_connection({"id": "c", "user": {"id": 42}, "user_chat_id": 42, "is_enabled": True})
+        self.sent = []
+
+        async def call(session, method, payload=None):
+            payload = payload or {}
+            self.sent.append((method, payload))
+            if method == "getBusinessConnection":
+                return {"id": "c", "user": {"id": 42}, "user_chat_id": 42, "is_enabled": True,
+                        "rights": {"can_delete_all_messages": True, "can_reply": False}}
+            if method == "getChat":
+                return {"id": payload.get("chat_id"), "first_name": "Vali"}
+            return {}
+
+        for patcher in (patch.object(main, "SAFETY", safety.Safety(self.store.db)),
+                        patch.object(main, "GROUP_RULES", None),
+                        patch.object(main, "api", AsyncMock(side_effect=call))):
+            patcher.start(); self.addCleanup(patcher.stop)
+        self.backend = main.MiniAppBackend(session=None, store=self.store)
+
+    async def asyncTearDown(self):
+        self.store.db.close(); self.directory.cleanup()
+
+    async def test_checkup_scores_auto_and_self_items(self):
+        before = await self.backend.checkup(42)
+        self.assertEqual(before["total"], 7)
+        self.assertTrue(any(it["key"] == "connected" and it["done"] for it in before["items"]))
+        self.assertFalse(next(it for it in before["items"] if it["key"] == "twofa")["done"])
+        after = await self.backend.set_checkup(42, "twofa", True)
+        self.assertGreater(after["score"], before["score"])
+        self.assertTrue(next(it for it in after["items"] if it["key"] == "twofa")["done"])
+        with self.assertRaises(ValueError):
+            await self.backend.set_checkup(42, "nope", True)
+
+    async def test_trusted_invite_and_removal(self):
+        self.assertEqual((await self.backend.trusted(42))["has"], False)
+        result = await self.backend.set_trusted(42, 77)
+        self.assertEqual(result["status"], "pending")
+        self.assertEqual(result["name"], "Vali")
+        self.assertTrue(any(m == "sendMessage" and p["chat_id"] == 77 for m, p in self.sent))
+        self.assertEqual(main.SAFETY.active_guardians(42), [])      # not confirmed
+        self.assertTrue(main.SAFETY.activate_trusted(42, 77))
+        self.assertEqual(main.SAFETY.active_guardians(42), [77])
+        self.assertEqual((await self.backend.clear_trusted(42))["has"], False)
+
+    async def test_cannot_trust_self(self):
+        with self.assertRaises(webapp.UserError):
+            await self.backend.set_trusted(42, 42)
+
+    async def test_trust_invite_failure_is_readable(self):
+        main.api.side_effect = main.TelegramAPIError("bot was blocked")
+        with self.assertRaises(webapp.UserError):
+            await self.backend.set_trusted(42, 77)
+        self.assertIsNone(main.SAFETY.trusted(42))
 
 
 if __name__ == "__main__":
