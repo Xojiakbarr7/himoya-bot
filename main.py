@@ -31,7 +31,7 @@ import secrets
 import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import aiohttp
 from aiohttp import web
@@ -1240,6 +1240,10 @@ async def handle_command(session: aiohttp.ClientSession, message: dict[str, Any]
     text = str(message.get("text") or "").strip()
     command = text.split(maxsplit=1)[0].split("@", 1)[0].lower() if text else ""
     if command == "/start":
+        payload = text.split(maxsplit=1)[1].strip() if " " in text else ""
+        if payload.startswith("trust_") and payload[6:].lstrip("-").isdigit():
+            if await handle_trust_start(session, chat_id, int(payload[6:])):
+                return
         await handle_start(session, chat_id)
     elif command in {"/app", "/ilova"}:
         keyboard = app_keyboard(user_lang(chat_id))
@@ -2787,14 +2791,14 @@ class MiniAppBackend:
     async def set_trusted(self, owner: int, contact: int) -> dict[str, Any]:
         if SAFETY is None:
             raise webapp.NotConnected("database")
-        error = await send_trust_invite(self.session, owner, contact)
-        if error == "database":
+        status = await offer_trusted(self.session, owner, contact)
+        if status == "database":
             raise webapp.NotConnected("database")
-        if error == "self":
+        if status == "self":
             raise webapp.UserError(i18n.t("trust_self", user_lang(owner)))
-        if error == "not_started":
-            raise webapp.UserError(i18n.t("trust_not_started", user_lang(owner)))
-        return await self.trusted(owner)
+        result = await self.trusted(owner)
+        result["delivered"] = status == "sent"
+        return result
 
     async def trusted_picker(self, owner: int) -> dict[str, Any]:
         """Open Telegram's native contact chooser in the bot chat (no manual ID needed)."""
@@ -2815,12 +2819,8 @@ class MiniAppBackend:
         return {"has": False}
 
 
-async def send_trust_invite(session: aiohttp.ClientSession, owner: int, contact: int) -> str | None:
-    """Store a pending trusted contact and ask them to confirm. Returns an error key or None."""
-    if SAFETY is None:
-        return "database"
-    if contact == owner or contact <= 0:
-        return "self"
+async def deliver_trust_confirmation(session: aiohttp.ClientSession, owner: int, contact: int) -> bool:
+    """Send the accept/decline prompt to the contact. True if delivered, False if they have not started the bot."""
     lang = user_lang(owner)
     try:
         await api(session, "sendMessage", {
@@ -2830,12 +2830,54 @@ async def send_trust_invite(session: aiohttp.ClientSession, owner: int, contact:
                 {"text": "✖️ " + i18n.t("trust_decline", lang), "callback_data": f"trust:decline:{owner}"},
             ]]},
         })
+        return True
     except TelegramAPIError as exc:
         if isinstance(exc, TelegramTemporaryError):
             raise
-        return "not_started"
+        return False  # the contact has not started the bot yet
+
+
+def trust_invite_link(owner: int) -> str:
+    base = BOT_USERNAME or "Qalqonn_bot"
+    return f"https://t.me/{base}?start=trust_{owner}"
+
+
+async def send_trust_share_link(session: aiohttp.ClientSession, owner: int, contact_name: str = "") -> None:
+    """Give the owner a forwardable link so an un-started contact can confirm."""
+    lang = user_lang(owner)
+    link = trust_invite_link(owner)
+    text = i18n.t("trust_share", lang).format(name=html.escape(contact_name[:48]) if contact_name else "")
+    share = "https://t.me/share/url?url=" + quote(link, safe="") + "&text=" + quote(i18n.t("trust_share_fwd", lang), safe="")
+    await api(session, "sendMessage", {
+        "chat_id": owner, "text": text + "\n\n" + link, "parse_mode": "HTML", "disable_web_page_preview": True,
+        "reply_markup": {"inline_keyboard": [[{"text": "📨 " + i18n.t("trust_share_btn", lang), "url": share}]]},
+    })
+
+
+async def offer_trusted(session: aiohttp.ClientSession, owner: int, contact: int, contact_name: str = "") -> str:
+    """Store a pending trusted contact and try to reach them. Returns sent | shared | self | database."""
+    if SAFETY is None:
+        return "database"
+    if contact == owner or contact <= 0:
+        return "self"
     SAFETY.set_trusted(owner, contact, safety.TRUST_PENDING)
-    return None
+    if await deliver_trust_confirmation(session, owner, contact):
+        return "sent"
+    await send_trust_share_link(session, owner, contact_name)
+    return "shared"
+
+
+async def handle_trust_start(session: aiohttp.ClientSession, starter: int, owner: int) -> bool:
+    """A contact opened the t.me/bot?start=trust_<owner> link: deliver the confirmation to them."""
+    if SAFETY is None or starter == owner:
+        return False
+    entry = SAFETY.trusted(owner)
+    if not entry or entry["status"] != safety.TRUST_PENDING:
+        await send_text(session, starter, i18n.t("trust_link_stale", user_lang(starter)))
+        return True
+    SAFETY.set_trusted(owner, starter, safety.TRUST_PENDING)
+    await deliver_trust_confirmation(session, owner, starter)
+    return True
 
 
 async def handle_shared_trusted_contact(session: aiohttp.ClientSession, message: dict[str, Any]) -> bool:
@@ -2845,20 +2887,17 @@ async def handle_shared_trusted_contact(session: aiohttp.ClientSession, message:
         return False
     owner = int((message.get("from") or {}).get("id") or message["chat"]["id"])
     users = shared.get("users") or [{"user_id": uid} for uid in shared.get("user_ids", [])]
-    contact = next((int(u["user_id"]) for u in users if u.get("user_id")), 0)
+    picked = next((u for u in users if u.get("user_id")), None)
+    contact = int(picked["user_id"]) if picked else 0
+    name = " ".join(p for p in ((picked or {}).get("first_name"), (picked or {}).get("last_name")) if p) if picked else ""
     lang = user_lang(owner)
-    error = await send_trust_invite(session, owner, contact) if contact else "self"
-    if error == "self":
-        text = i18n.t("trust_self", lang)
-    elif error == "not_started":
-        text = i18n.t("trust_not_started", lang)
-    elif error:
-        text = i18n.t("trust_self", lang)
-    else:
-        text = i18n.t("trust_sent", lang)
-    await api(session, "sendMessage", {"chat_id": owner, "text": text, "reply_markup": {"remove_keyboard": True}})
+    status = await offer_trusted(session, owner, contact, name) if contact else "self"
+    note = {"sent": i18n.t("trust_sent", lang), "self": i18n.t("trust_self", lang),
+            "database": i18n.t("trust_self", lang), "shared": i18n.t("trust_shared_note", lang)}[status]
+    await api(session, "sendMessage", {"chat_id": owner, "text": note, "reply_markup": {"remove_keyboard": True}})
     await api(session, "sendMessage", menu_payload(owner))
     return True
+
 
 
 def create_webhook_app(
