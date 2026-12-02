@@ -14,6 +14,7 @@ import weekly_report
 import group_rules
 import safety
 import stranger
+import trusted_links
 import i18n
 import recovery_announcement
 import secret_pdf
@@ -154,6 +155,7 @@ GROUP_RULES: group_rules.GroupRules | None = None
 LANGUAGES = i18n.Languages()
 SAFETY: safety.Safety | None = None
 STRANGER: stranger.StrangerGuard | None = None
+TRUSTED_LINKS: trusted_links.TrustedLinks | None = None
 GUARDIAN_LIMITER = InteractionLimiter(capacity=2, period=3600)
 IMPERSONATION_LIMITER = InteractionLimiter(capacity=5, period=3600)
 GROUP_ADMIN_CACHE: dict[int, tuple[float, list[dict[str, Any]]]] = {}
@@ -549,7 +551,8 @@ def inspect_url(url: str) -> tuple[int, list[str], str]:
     return min(score, 100), reasons, host
 
 
-def analyze(message: dict[str, Any]) -> dict[str, Any] | None:
+def analyze(message: dict[str, Any], trusted: Any = None) -> dict[str, Any] | None:
+    """trusted: optional host predicate; links to trusted hosts are skipped unless disguised."""
     reasons: list[str] = []
     score = 0
     document = message.get("document") or {}
@@ -590,6 +593,8 @@ def analyze(message: dict[str, Any]) -> dict[str, Any] | None:
     link_results = []
     for url in urls_from_message(message):
         link_score, link_reasons, host = inspect_url(url)
+        if trusted is not None and url not in disguised_urls and trusted(host):
+            continue
         if url in disguised_urls:
             link_score = min(100, link_score + 50)
             link_reasons.append("Ko‘rsatilgan havola domeni haqiqiy manzil domenidan farq qiladi")
@@ -629,7 +634,7 @@ def business_deletion_reason(message: dict[str, Any], result: dict[str, Any]) ->
         "application/x-msdownload", "application/x-executable", "application/java-archive",
     }:
         return "ishga tushiriladigan fayl"
-    if urls_from_message(message):
+    if result.get("links"):  # trusted links were already left out by analyze()
         return "havola"
     return ""
 
@@ -686,10 +691,50 @@ def alert_message(result: dict[str, Any], lang: str = "uz") -> str:
 
 def alert_keyboard(result: dict[str, Any], lang: str = "uz") -> dict[str, Any]:
     category = "apk" if result["file_name"].lower().endswith(".apk") else "link"
-    return {"inline_keyboard": [[
+    rows = [[
         {"text": i18n.t("why", lang), "callback_data": f"why:{category}"},
         {"text": i18n.t("tips", lang), "callback_data": "tips"},
-    ]]}
+    ]]
+    # A plain link reminder (nothing risky found) offers to trust that one site.
+    hosts = {str(link.get("host") or "") for link in result.get("links", [])}
+    if (TRUSTED_LINKS is not None and len(hosts) == 1 and int(result.get("score", 0)) < 35
+            and not result.get("file_name") and all(int(l.get("score", 0)) == 0 for l in result.get("links", []))):
+        try:
+            domain = trusted_links.normalize(hosts.pop())
+        except trusted_links.InvalidDomain:
+            domain = ""
+        if domain and len(("tl:" + domain).encode()) <= 64:
+            rows.append([{"text": i18n.t("tl_btn", lang).format(domain=domain), "callback_data": "tl:" + domain}])
+    return {"inline_keyboard": rows}
+
+
+def trusted_links_text(owner: int, lang: str) -> str:
+    domains = TRUSTED_LINKS.domains(owner) if TRUSTED_LINKS is not None else []
+    items = "\n".join("• " + html.escape(d) for d in domains) or i18n.t("tl_empty", lang)
+    return i18n.t("tl_list", lang).format(items=items)
+
+
+async def handle_trusted_links_command(session: aiohttp.ClientSession, chat_id: int, argument: str) -> None:
+    lang = user_lang(chat_id)
+    if TRUSTED_LINKS is None:
+        await send_text(session, chat_id, "Bu funksiya hozircha mavjud emas.")
+        return
+    argument = argument.strip()
+    if argument:
+        try:
+            if argument.startswith("-"):
+                domain = trusted_links.normalize(argument[1:])
+                TRUSTED_LINKS.remove(chat_id, domain)
+                note = i18n.t("tl_removed", lang).format(domain=html.escape(domain))
+            else:
+                domain = TRUSTED_LINKS.add(chat_id, argument)
+                note = i18n.t("tl_added", lang).format(domain=html.escape(domain))
+        except trusted_links.InvalidDomain as exc:
+            await send_text(session, chat_id, i18n.t("tl_err_" + exc.code, lang))
+            return
+        await send_text(session, chat_id, note + "\n\n" + trusted_links_text(chat_id, lang))
+        return
+    await send_text(session, chat_id, trusted_links_text(chat_id, lang))
 
 
 async def subscription_state(session: aiohttp.ClientSession, owner: int, force: bool = False) -> str:
@@ -1254,6 +1299,8 @@ async def handle_command(session: aiohttp.ClientSession, message: dict[str, Any]
             await api(session, "sendMessage", {"chat_id": chat_id, "text": "🛡 Qalqon · Mini App", "reply_markup": keyboard})
         else:
             await send_text(session, chat_id, "Ilova faqat server (webhook) rejimida ishlaydi.")
+    elif command in {"/ishonchli", "/trusted"}:
+        await handle_trusted_links_command(session, chat_id, text.split(maxsplit=1)[1] if " " in text else "")
     elif command in {"/lang", "/til", "/language"}:
         await api(session, "sendMessage", {"chat_id": chat_id, "text": i18n.t("pick_language", "uz"), "reply_markup": i18n.picker()})
     elif command == "/protect":
@@ -2047,6 +2094,16 @@ async def process_update(session: aiohttp.ClientSession, store: Store, update: d
                 await api(session, "editMessageReplyMarkup", {"chat_id": owner, "message_id": message["message_id"],
                                                               "reply_markup": {"inline_keyboard": [[button]]}})
             return
+        if data.startswith("tl:") and TRUSTED_LINKS is not None:
+            owner = int(query["from"]["id"])
+            lang = user_lang(owner)
+            try:
+                domain = TRUSTED_LINKS.add(owner, data[3:])
+                notice = i18n.t("tl_added", lang).format(domain=domain)
+            except trusted_links.InvalidDomain as exc:
+                notice = i18n.t("tl_err_" + exc.code, lang)
+            await api(session, "answerCallbackQuery", {"callback_query_id": query["id"], "text": notice[:190]})
+            return
         if data == "stranger:off" and STRANGER is not None:
             owner = int(query["from"]["id"])
             STRANGER.set_enabled(owner, False)
@@ -2206,7 +2263,7 @@ async def process_update(session: aiohttp.ClientSession, store: Store, update: d
     if sender_id and sender_id != owner_user_id and "business_message" in update:
         await warn_about_stranger(session, store, owner_chat_id, owner_user_id, str(connection_id), message)
 
-    result = analyze(message)
+    result = analyze(message, TRUSTED_LINKS.predicate(owner_user_id) if TRUSTED_LINKS is not None else None)
     if not result:
         return
     if sender_id == owner_user_id:
@@ -2906,6 +2963,26 @@ class MiniAppBackend:
             SAFETY.clear_trusted(owner)
         return {"has": False}
 
+    async def links(self, owner: int) -> dict[str, Any]:
+        if TRUSTED_LINKS is None:
+            raise webapp.NotConnected("database")
+        return {"domains": TRUSTED_LINKS.domains(owner), "suggested": list(trusted_links.SUGGESTED),
+                "max": trusted_links.MAX_DOMAINS}
+
+    async def links_action(self, owner: int, action: str, domain: Any) -> dict[str, Any]:
+        if TRUSTED_LINKS is None:
+            raise webapp.NotConnected("database")
+        try:
+            if action == "add":
+                TRUSTED_LINKS.add(owner, domain)
+            elif action == "remove":
+                TRUSTED_LINKS.remove(owner, domain)
+            else:
+                raise ValueError("action")
+        except trusted_links.InvalidDomain as exc:
+            raise webapp.UserError(i18n.t("tl_err_" + exc.code, self.language(owner))) from None
+        return await self.links(owner)
+
 
 async def deliver_trust_confirmation(session: aiohttp.ClientSession, owner: int, contact: int) -> bool:
     """Send the accept/decline prompt to the contact. True if delivered, False if they have not started the bot."""
@@ -3166,7 +3243,7 @@ async def run_webhook(session: aiohttp.ClientSession, store: Store) -> None:
 
 
 async def run() -> None:
-    global DELETED_HISTORY, GROUP_RULES, LANGUAGES, SAFETY, STRANGER
+    global DELETED_HISTORY, GROUP_RULES, LANGUAGES, SAFETY, STRANGER, TRUSTED_LINKS
     history_url = os.environ.get("HISTORY_DATABASE_URL", "").strip()
     if history_url:
         try:
@@ -3206,6 +3283,11 @@ async def run() -> None:
     except TelegramTemporaryError:
         STRANGER = stranger.StrangerGuard(store.db)
         log.error("Stranger warnings: PostgreSQL unavailable; local copy only until restart")
+    try:
+        TRUSTED_LINKS = trusted_links.TrustedLinks(store.db, durable)
+    except TelegramTemporaryError:
+        TRUSTED_LINKS = trusted_links.TrustedLinks(store.db)
+        log.error("Trusted links: PostgreSQL unavailable; local copy only until restart")
     timeout = aiohttp.ClientTimeout(total=40, connect=15)
     connector = aiohttp.TCPConnector(limit=10, ttl_dns_cache=300)
     async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
@@ -3231,6 +3313,7 @@ async def run() -> None:
                 {"command": "security", "description": "Xavfsizlik markazi"},
                 {"command": "autodelete", "description": "Avto o‘chirish sozlamasi"},
                 {"command": "warning", "description": "Chiquvchi ogohlantirish"},
+                {"command": "ishonchli", "description": "Ishonchli havolalar ro‘yxati"},
                 {"command": "guide", "description": "Video qo‘llanma"},
                 {"command": "tips", "description": "Xavfsizlik maslahatlari"},
                 {"command": "lang", "description": "Til / Язык"},

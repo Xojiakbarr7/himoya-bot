@@ -291,5 +291,17 @@ def register(app: web.Application, backend: Any, bot_token: str, page: Path) -> 
     app.router.add_put(API_PREFIX + "groups", endpoint(put_group))
     app.router.add_get(API_PREFIX + "checkup", endpoint(get_checkup))
     app.router.add_put(API_PREFIX + "checkup", endpoint(put_checkup))
+    async def get_links(request: web.Request, owner: int, user: dict[str, Any]) -> dict[str, Any]:
+        return await backend.links(owner)
+
+    async def post_links(request: web.Request, owner: int, user: dict[str, Any]) -> dict[str, Any]:
+        body = await read_json(request)
+        action, domain = body.get("action"), body.get("domain")
+        if action not in {"add", "remove"} or not isinstance(domain, str) or not 0 < len(domain) <= 300:
+            raise ValueError("links")
+        return await backend.links_action(owner, action, domain)
+
+    app.router.add_get(API_PREFIX + "links", endpoint(get_links))
+    app.router.add_post(API_PREFIX + "links", endpoint(post_links))
     app.router.add_get(API_PREFIX + "trusted", endpoint(get_trusted))
     app.router.add_post(API_PREFIX + "trusted", endpoint(post_trusted, limiter=recovery_limit))
