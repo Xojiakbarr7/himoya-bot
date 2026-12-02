@@ -13,6 +13,7 @@ import channel_recovery
 import weekly_report
 import group_rules
 import safety
+import stranger
 import i18n
 import recovery_announcement
 import secret_pdf
@@ -152,6 +153,7 @@ DELETED_HISTORY = TemporaryMessageHistory()
 GROUP_RULES: group_rules.GroupRules | None = None
 LANGUAGES = i18n.Languages()
 SAFETY: safety.Safety | None = None
+STRANGER: stranger.StrangerGuard | None = None
 GUARDIAN_LIMITER = InteractionLimiter(capacity=2, period=3600)
 IMPERSONATION_LIMITER = InteractionLimiter(capacity=5, period=3600)
 GROUP_ADMIN_CACHE: dict[int, tuple[float, list[dict[str, Any]]]] = {}
@@ -1879,7 +1881,55 @@ async def delete_incoming_business_message(
     return True
 
 
+def observe_user_ids(update: dict[str, Any]) -> None:
+    """Feed every user id this update shows into the account-age frontier."""
+    if STRANGER is None:
+        return
+    for field in ("message", "edited_message", "callback_query", "business_message", "chat_join_request"):
+        sender = (update.get(field) or {}).get("from") or {}
+        if isinstance(sender.get("id"), int) and not sender.get("is_bot"):
+            STRANGER.observe(sender["id"])
+    member = ((update.get("chat_member") or {}).get("new_chat_member") or {}).get("user") or {}
+    if isinstance(member.get("id"), int) and not member.get("is_bot"):
+        STRANGER.observe(member["id"])
+
+
+def stranger_alert_text(sender: dict[str, Any], reasons: list[tuple[str, str]], lang: str) -> str:
+    name = html.escape(stranger.display_name(sender) or "—")
+    if sender.get("username"):
+        name += " · @" + html.escape(str(sender["username"])[:64])
+    lines = [i18n.t("stranger_title", lang), name, "", i18n.t("stranger_signs", lang)]
+    for kind, value in reasons:
+        text = i18n.t("stranger_" + kind, lang)
+        lines.append("• " + text.format(days=html.escape(value), other=html.escape(value[:64]), old=html.escape(value[:64])))
+    lines += ["", i18n.t("stranger_advice", lang)]
+    return "\n".join(lines)
+
+
+async def warn_about_stranger(
+    session: aiohttp.ClientSession, store: Store, owner_chat_id: int, owner_user_id: int,
+    connection_id: str, message: dict[str, Any],
+) -> None:
+    if STRANGER is None or not STRANGER.enabled(owner_user_id):
+        return
+    sender = message.get("from") or {}
+    reasons = STRANGER.check(owner_user_id, sender)
+    if not reasons:
+        return
+    lang = user_lang(owner_chat_id)
+    await api(session, "sendMessage", {
+        "chat_id": owner_chat_id, "parse_mode": "HTML", "disable_web_page_preview": True,
+        "text": stranger_alert_text(sender, reasons, lang),
+        "reply_markup": {"inline_keyboard": [[{"text": i18n.t("stranger_off_btn", lang), "callback_data": "stranger:off"}]]},
+    })
+    store.record_security_event(
+        owner_user_id, connection_id, int(message["chat"]["id"]), security_chat_label(message),
+        "Shubhali akkaunt", "alerted", 50,
+    )
+
+
 async def process_update(session: aiohttp.ClientSession, store: Store, update: dict[str, Any]) -> None:
+    observe_user_ids(update)
     for field in ("message", "callback_query"):
         sender = (update.get(field) or {}).get("from") or {}
         if isinstance(sender.get("id"), int):
@@ -1996,6 +2046,12 @@ async def process_update(session: aiohttp.ClientSession, store: Store, update: d
                           else {"text": "🔔 Haftalik hisobotni yoqish", "callback_data": weekly_report.ON})
                 await api(session, "editMessageReplyMarkup", {"chat_id": owner, "message_id": message["message_id"],
                                                               "reply_markup": {"inline_keyboard": [[button]]}})
+            return
+        if data == "stranger:off" and STRANGER is not None:
+            owner = int(query["from"]["id"])
+            STRANGER.set_enabled(owner, False)
+            await api(session, "answerCallbackQuery", {"callback_query_id": query["id"]})
+            await api(session, "sendMessage", {"chat_id": owner, "text": i18n.t("stranger_off_done", user_lang(owner))})
             return
         if data == "menu:open":
             await api(session, "answerCallbackQuery", {"callback_query_id": query["id"]})
@@ -2147,6 +2203,8 @@ async def process_update(session: aiohttp.ClientSession, store: Store, update: d
 
     if sender_id and sender_id != owner_user_id and store.history_enabled(owner_user_id):
         DELETED_HISTORY.remember(owner_user_id, str(connection_id), message)
+    if sender_id and sender_id != owner_user_id and "business_message" in update:
+        await warn_about_stranger(session, store, owner_chat_id, owner_user_id, str(connection_id), message)
 
     result = analyze(message)
     if not result:
@@ -2407,7 +2465,7 @@ def update_lock_key(update: dict[str, Any]) -> str:
 
 
 TASHKENT_OFFSET = 5 * 3600
-EVENT_CATEGORY_KEYS = {"APK": "apk", "Havola": "link", "Shubhali matn": "text"}
+EVENT_CATEGORY_KEYS = {"APK": "apk", "Havola": "link", "Shubhali matn": "text", "Shubhali akkaunt": "stranger"}
 SCAN_LEVEL_KEYS = {"YUQORI XAVF": "high", "SHUBHALI": "mid", "HAVOLA ESLATMASI": "link"}
 
 
@@ -2523,7 +2581,8 @@ class MiniAppBackend:
         return {
             "connected": connection["connected"], "rights": connection["rights"], "rights_checked": connection["checked"],
             "settings": {"auto": self.store.auto_delete_enabled(owner), "warning": self.store.outgoing_warning_enabled(owner),
-                         "history": self.store.history_enabled(owner), "weekly": weekly},
+                         "history": self.store.history_enabled(owner), "weekly": weekly,
+                         "stranger": STRANGER.enabled(owner) if STRANGER is not None else False},
             "history_durable": durable is not None, "stats": stats, "recent": recent, "sources": self._sources(),
             "bot_username": BOT_USERNAME,
         }
@@ -2533,6 +2592,10 @@ class MiniAppBackend:
             self.store.set_auto_delete(owner, enabled)
         elif key == "warning":
             self.store.set_outgoing_warning(owner, enabled)
+        elif key == "stranger":
+            if STRANGER is None:
+                raise webapp.NotConnected("database")
+            STRANGER.set_enabled(owner, enabled)
         elif key == "history":
             if enabled and not self.store.active_connection_id(owner):
                 raise webapp.NotConnected("business")
@@ -3103,7 +3166,7 @@ async def run_webhook(session: aiohttp.ClientSession, store: Store) -> None:
 
 
 async def run() -> None:
-    global DELETED_HISTORY, GROUP_RULES, LANGUAGES, SAFETY
+    global DELETED_HISTORY, GROUP_RULES, LANGUAGES, SAFETY, STRANGER
     history_url = os.environ.get("HISTORY_DATABASE_URL", "").strip()
     if history_url:
         try:
@@ -3138,6 +3201,11 @@ async def run() -> None:
     except TelegramTemporaryError:
         SAFETY = safety.Safety(store.db)
         log.error("Safety features: PostgreSQL unavailable; local copy only until restart")
+    try:
+        STRANGER = stranger.StrangerGuard(store.db, durable)
+    except TelegramTemporaryError:
+        STRANGER = stranger.StrangerGuard(store.db)
+        log.error("Stranger warnings: PostgreSQL unavailable; local copy only until restart")
     timeout = aiohttp.ClientTimeout(total=40, connect=15)
     connector = aiohttp.TCPConnector(limit=10, ttl_dns_cache=300)
     async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:

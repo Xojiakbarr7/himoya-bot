@@ -150,18 +150,19 @@ const T = {
     nav: ["Asosiy", "Tekshirish", "Tarix", "Hisobot", "Sozlamalar"],
     hello: "Assalomu alaykum,", connected: "Ulangan", notConnected: "Ulanmagan",
     full: "To‘liq himoya", active: "Himoya faol", off: "Himoya o‘chiq",
-    modesOn: (n) => n + " / 3 rejim yoqilgan",
+    modesOn: (n) => n + " / 4 rejim yoqilgan",
     noReply: "«Javob berish» ruxsati yo‘q", noDelete: "«Xabarlarni o‘chirish» ruxsati yo‘q", fix: "Tuzatish",
     quick: "Shubhali havolani tekshirish…", paste: "Qo‘yish",
     modes: "Himoya rejimlari",
     auto: ["Avto o‘chirish", "APK va havolali xabarlarni o‘chiradi"],
     warning: ["Chiquvchi ogohlantirish", "Siz yuborgan xavfli xabar ostiga izoh"],
+    stranger: ["Shubhali akkaunt", "Yangi yoki soxta akkauntdan xabar kelsa ogohlantiradi"],
     history: ["O‘chirilgan xabarlar", "24 soat shifrlangan holda saqlanadi"],
     historyRam: "24 soat saqlanadi (server qayta yonsa o‘chadi)",
     last7: "So‘nggi 7 kun", more: "Batafsil", found: "Xavf topildi", deleted: "O‘chirildi", alerted: "Ogohlantirildi",
     recent: "So‘nggi hodisalar", noEvents: "Hozircha xavf hodisasi yo‘q",
     actions: {auto_deleted: "avtomatik o‘chirildi", alerted: "ogohlantirildi", outgoing_warning: "sizdan ketgan · izoh yozildi"},
-    cats: {apk: "APK", link: "Havola", text: "Matn"}, catsLong: {apk: "APK fayl", link: "Havola", text: "Firibgar ibora"},
+    cats: {apk: "APK", link: "Havola", text: "Matn", stranger: "Akkaunt"}, catsLong: {apk: "APK fayl", link: "Havola", text: "Firibgar ibora", stranger: "Shubhali akkaunt"},
     confirmAuto: "APK va barcha havolali kiruvchi xabarlar avtomatik o‘chirilsinmi?",
     confirmHistory: "Kiruvchi xabarlar 24 soat shifrlangan holda saqlansinmi? Faqat siz ko‘rasiz.",
     confirmHistoryOff: "Tarix o‘chirilsinmi? Saqlangan nusxalar ham o‘chadi.",
@@ -234,18 +235,19 @@ const T = {
     nav: ["Главная", "Проверка", "История", "Отчёт", "Настройки"],
     hello: "Здравствуйте,", connected: "Подключено", notConnected: "Не подключено",
     full: "Полная защита", active: "Защита активна", off: "Защита выключена",
-    modesOn: (n) => "Включено режимов: " + n + " из 3",
+    modesOn: (n) => "Включено режимов: " + n + " из 4",
     noReply: "Нет права «Отвечать»", noDelete: "Нет права «Удалять сообщения»", fix: "Исправить",
     quick: "Проверить ссылку…", paste: "Вставить",
     modes: "Режимы защиты",
     auto: ["Автоудаление", "Удаляет APK и сообщения со ссылками"],
     warning: ["Исходящие предупреждения", "Пометка под опасным сообщением от вас"],
+    stranger: ["Подозрительный аккаунт", "Предупреждает о сообщениях с нового или поддельного аккаунта"],
     history: ["Удалённые сообщения", "Хранятся 24 часа в зашифрованном виде"],
     historyRam: "Хранятся 24 часа (сбрасываются при перезапуске)",
     last7: "Последние 7 дней", more: "Подробнее", found: "Угроз найдено", deleted: "Удалено", alerted: "Предупреждений",
     recent: "Последние события", noEvents: "Пока угроз не было",
     actions: {auto_deleted: "удалено автоматически", alerted: "отправлено предупреждение", outgoing_warning: "от вас · добавлена пометка"},
-    cats: {apk: "APK", link: "Ссылка", text: "Текст"}, catsLong: {apk: "APK-файл", link: "Ссылка", text: "Мошенническая фраза"},
+    cats: {apk: "APK", link: "Ссылка", text: "Текст", stranger: "Аккаунт"}, catsLong: {apk: "APK-файл", link: "Ссылка", text: "Мошенническая фраза", stranger: "Подозрительный аккаунт"},
     confirmAuto: "Автоматически удалять APK и все входящие сообщения со ссылками?",
     confirmHistory: "Хранить входящие сообщения 24 часа в зашифрованном виде? Видите только вы.",
     confirmHistoryOff: "Выключить историю? Сохранённые копии тоже удалятся.",
@@ -573,7 +575,7 @@ function timeText(epoch) {
 
 function renderHome() {
   const m = t(), st = S.state, set = st.settings;
-  const active = ["auto", "warning", "history"].filter((k) => set[k]).length;
+  const active = ["auto", "warning", "history", "stranger"].filter((k) => set[k]).length;
   const problems = [];
   if (st.connected && st.rights_checked) {
     if (set.auto && !st.rights.delete) problems.push(m.noDelete);
@@ -596,9 +598,9 @@ function renderHome() {
       <span class="pill ${st.connected ? "ok" : "bad"}">${esc(st.connected ? m.connected : m.notConnected)}${st.connected ? svg("checkc", 16) : ""}</span>
     </div>
     <section class="hero-shield ${active === 0 ? "dim" : ""}">${shieldArt(180)}
-      <div class="hero-count">${active} / 3</div>
-      <div class="hero-title">${esc(active === 0 ? m.off : active === 3 ? m.full : m.active)}</div>
-      <div class="small muted">${esc(active === 3 ? m.allActive : active === 0 ? m.noneActive : m.someActive(active))}</div></section>
+      <div class="hero-count">${active} / 4</div>
+      <div class="hero-title">${esc(active === 0 ? m.off : active === 4 ? m.full : m.active)}</div>
+      <div class="small muted">${esc(active === 4 ? m.allActive : active === 0 ? m.noneActive : m.someActive(active))}</div></section>
     <div class="stats">
       <button class="stat" data-go="report" style="color:inherit"><span class="ic">${svg("shield", 24)}</span><b>${stats.total}</b><span>${esc(m.threats)}</span></button>
       <button class="stat" data-go="report" style="color:inherit"><span class="ic">${svg("trash", 24)}</span><b>${stats.deleted}</b><span>${esc(m.autoShort)}</span></button>
@@ -612,7 +614,7 @@ function renderHome() {
     <button class="btn" data-go="check" style="min-height:56px;font-size:17px">${svg("search", 22, 2.4)}${esc(m.check)}</button>
     <section class="card">
       <div style="display:flex;align-items:center;padding:14px 14px 4px"><h2 class="grow">${esc(m.protectSettings)}</h2><span class="muted" style="display:grid">${svg("sliders", 20)}</span></div>
-      ${modeLine("auto", m.auto[0], "shield")}${modeLine("warning", m.warning[0], "shield")}${modeLine("history", m.history[0], "lock")}
+      ${modeLine("auto", m.auto[0], "shield")}${modeLine("warning", m.warning[0], "shield")}${modeLine("history", m.history[0], "lock")}${modeLine("stranger", m.stranger[0], "alert")}
       <button class="row" data-go="recovery" style="min-height:56px"><span class="icon" style="width:34px;height:34px;border-radius:50%">${svg("key", 18)}</span>
         <span class="grow" style="font-size:15px;font-weight:600">${esc(m.rcEntry[0])}</span>${svg("chev", 18)}</button>
     </section>
@@ -704,7 +706,7 @@ function renderReport() {
     return (i % 7 === 0 || i === r.days - 1) ? d.getUTCDate() + (S.lang === "uz" ? "-" : " ") + MONTHS[S.lang][d.getUTCMonth()] : "";
   });
   const bars = r.counts.map((v) => `<div class="col"><span class="bar ${v === max && v > 0 ? "top" : ""}" style="height:${Math.max(3, Math.round(v / yTop * 150))}px"></span></div>`).join("");
-  const colors = { link: "#3DDC97", apk: "#1E9E68", text: "#E9C46A" };
+  const colors = { link: "#3DDC97", apk: "#1E9E68", text: "#E9C46A", stranger: "#7FB7FF" };
   const parts = r.categories.map((c) => ({ label: m.catsLong[c.key], value: c.count, color: colors[c.key] || "#3DDC97" }));
   const sum = parts.reduce((a, p) => a + p.value, 0) || 1;
   const src = r.sources, ph = src.phishing;
